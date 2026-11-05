@@ -12,7 +12,22 @@ pub(super) struct Builder<'m> {
     pub(super) scopes: &'m mut Vec<ScopeData>,
     pub(super) csend_sites: &'m mut Vec<(usize, Box<str>, ScopeId)>,
     pub(super) vcall_sites: &'m mut Vec<usize>,
+    /// Start bytes of the enclosing loops and blocks, outermost first.
+    pub(super) loops: Vec<usize>,
 }
+
+/// Constructs whose body may run repeatedly. A stabby lambda's inner block is
+/// walked through `body_of`, so the `lambda` node itself stands for it.
+const LOOPS: [&str; 8] = [
+    "while",
+    "until",
+    "while_modifier",
+    "until_modifier",
+    "for",
+    "block",
+    "do_block",
+    "lambda",
+];
 
 impl<'m> Builder<'m> {
     pub(super) fn text<'t>(&'t self, n: Node<'t>) -> &'t str {
@@ -52,11 +67,19 @@ impl<'m> Builder<'m> {
         let pos = w.byte;
         match self.lookup(scope, pos, name) {
             Some(s) => {
+                // The binding's own block re-creates it each call, so only
+                // loops entered after the owner repeat the write.
+                let mut w = w;
+                w.loops = self
+                    .loops
+                    .iter()
+                    .copied()
+                    .filter(|&l| l > self.scopes[s].entered_at)
+                    .collect();
                 // Resolving into an ancestor entry means the write sits inside
                 // a closure: it may run zero times, so it never surely
                 // overwrites the outer binding (and removing the outer write
                 // would change the inner write's binding).
-                let mut w = w;
                 if s != scope {
                     w.unconditional = false;
                 }
@@ -96,6 +119,16 @@ impl<'m> Builder<'m> {
     }
 
     pub(super) fn walk(&mut self, n: Node, scope: ScopeId, under_defined: bool) {
+        if LOOPS.contains(&n.kind()) {
+            self.loops.push(n.start_byte());
+            self.dispatch(n, scope, under_defined);
+            self.loops.pop();
+        } else {
+            self.dispatch(n, scope, under_defined);
+        }
+    }
+
+    fn dispatch(&mut self, n: Node, scope: ScopeId, under_defined: bool) {
         let kind = n.kind();
         if self.walk_scope_intro(n, kind, scope) {
             return;

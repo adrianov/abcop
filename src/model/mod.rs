@@ -29,7 +29,7 @@ pub enum IntroKind {
     Binding,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Write {
     pub byte: usize,
     pub node_id: usize,
@@ -38,6 +38,11 @@ pub struct Write {
     pub rhs: Option<(usize, usize)>,
     /// False when the write sits under `if`/`rescue`/loop — it may not run.
     pub unconditional: bool,
+    /// Start of the nearest conditional, loop, rescue or owner around the write.
+    pub guard: usize,
+    /// Starts of the loops and blocks repeating this write within the
+    /// binding's scope, outermost first.
+    pub loops: Vec<usize>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -159,6 +164,7 @@ pub fn build<'s>(src: &'s [u8], tree: Tree) -> FileModel<'s> {
             scopes: &mut scopes,
             csend_sites: &mut csend_sites,
             vcall_sites: &mut vcall_sites,
+            loops: Vec::new(),
         };
         b.walk(tree.root_node(), 0, false);
     }

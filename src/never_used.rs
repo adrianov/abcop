@@ -224,6 +224,35 @@ mod tests {
         );
     }
 
+    const PAGER: &str = "def call(scope)\n  offset = 0\n  HEAD\n    batch = scope.offset(offset).limit(10).to_a\n    break if batch.empty?\n\n    offset += 10\n    dead = 1\n  end\nend\n";
+
+    #[test]
+    fn loop_write_read_above_on_next_pass_is_live() {
+        for head in ["loop do", "while true", "until false", "pages.each do |page|"] {
+            let f = flags(&PAGER.replace("HEAD", head));
+            assert_eq!(f.len(), 1, "{head}: {f:?}");
+            assert_eq!(f[0].name, "dead", "{head}");
+        }
+    }
+
+    #[test]
+    fn loop_top_overwrite_kills_previous_pass() {
+        let f = flags("def k(c)\n  while c\n    x = compute\n    p x\n    x = other\n  end\nend\n");
+        assert_eq!(f.len(), 1, "{f:?}");
+        assert_eq!(f[0].line, 5);
+        let f = flags(
+            "def k(items)\n  x = nil\n  loop do\n    x = 0\n    items.each { p x; x += 1 }\n  end\nend\n",
+        );
+        assert!(f.is_empty(), "inner block rereads on its next call: {f:?}");
+    }
+
+    #[test]
+    fn block_local_overwrite_is_not_carried_to_next_call() {
+        let f = flags("def k(arr)\n  arr.each do\n    x = 0\n    p x\n    x += 1\n  end\nend\n");
+        assert_eq!(f.len(), 1, "fresh binding per block call: {f:?}");
+        assert_eq!(f[0].line, 5);
+    }
+
     #[test]
     fn member_writes_stay_quiet_while_dead_local_fires() {
         // Scope-backend regression: ivars/class-vars/constants are members,

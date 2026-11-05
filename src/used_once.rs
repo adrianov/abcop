@@ -200,6 +200,26 @@ mod tests {
     }
 
     #[test]
+    fn loop_reassigned_counter_is_not_inlined() {
+        for head in ["loop do", "while true", "until false"] {
+            let f = flags(&format!(
+                "def call(scope)\n  offset = 0\n  {head}\n    batch = scope.offset(offset).to_a\n    break if batch.empty?\n\n    offset += 10\n  end\nend\n"
+            ));
+            assert!(f.iter().all(|o| o.name != "offset"), "{head}: {f:?}");
+        }
+    }
+
+    #[test]
+    fn single_use_inside_loop_block_still_fires() {
+        let f = flags(
+            "def call(scope)\n  offset = 0\n  loop do\n    batch = scope.offset(offset).to_a\n    break if batch.empty?\n\n    offset += 10\n  end\nend\n",
+        );
+        assert_eq!(f.len(), 1, "{f:?}");
+        assert_eq!(f[0].name, "batch");
+        assert_eq!(f[0].line, 4);
+    }
+
+    #[test]
     fn member_writes_stay_quiet_while_single_use_fires() {
         // Scope-backend regression: members are not collected as locals; the
         // plain single-use local still fires.
