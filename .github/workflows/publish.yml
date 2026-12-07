@@ -74,9 +74,9 @@ jobs:
           name: abcop-deb
           path: target/debian/*.deb
 
-  # Both Apple targets on macos-14 (arm64 host can link x86_64-apple-darwin).
+  # Both Apple targets on macos-15 (arm64 host can link x86_64-apple-darwin).
   tarball:
-    runs-on: macos-14
+    runs-on: macos-15
     strategy:
       fail-fast: false
       matrix:
