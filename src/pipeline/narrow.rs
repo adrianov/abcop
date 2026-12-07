@@ -7,7 +7,8 @@ use crate::modulesize;
 use crate::output::FileResult;
 
 /// Drops function and local diagnostics outside the changed lines.
-/// A full scan (no changeset) drops ModuleAbcSize on non-production paths.
+/// No changeset (CLI `--full`, default path scan, MCP path/inline) drops
+/// ModuleAbcSize on non-production paths.
 pub(super) fn apply(changeset: Option<&git_changes::Changeset>, r: &mut FileResult) {
     let Some(cs) = changeset else {
         modulesize::drop_non_production(&r.path, &mut r.module_abc);

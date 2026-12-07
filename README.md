@@ -28,19 +28,19 @@ macOS (`.tar.gz` from [GitHub Releases](https://github.com/adrianov/abcop/releas
 
 ```sh
 # Apple Silicon — use the *-x86_64-apple-darwin.tar.gz asset on Intel Macs
-curl -LO https://github.com/adrianov/abcop/releases/download/v0.23.0/abcop-0.23.0-aarch64-apple-darwin.tar.gz
-tar -xzf abcop-0.23.0-aarch64-apple-darwin.tar.gz
-sudo cp abcop-0.23.0-aarch64-apple-darwin/abcop /usr/local/bin/
+curl -LO https://github.com/adrianov/abcop/releases/download/v0.24.0/abcop-0.24.0-aarch64-apple-darwin.tar.gz
+tar -xzf abcop-0.24.0-aarch64-apple-darwin.tar.gz
+sudo cp abcop-0.24.0-aarch64-apple-darwin/abcop /usr/local/bin/
 sudo mkdir -p /usr/local/share/man/man1
-sudo cp abcop-0.23.0-aarch64-apple-darwin/abcop.1 /usr/local/share/man/man1/
+sudo cp abcop-0.24.0-aarch64-apple-darwin/abcop.1 /usr/local/share/man/man1/
 ```
 
 Ubuntu / Debian (`.deb` from [GitHub Releases](https://github.com/adrianov/abcop/releases); amd64, Ubuntu 22.04+ / Debian bookworm+):
 
 ```sh
-# example for v0.23.0 — use the asset name from the release page
-curl -LO https://github.com/adrianov/abcop/releases/download/v0.23.0/abcop_0.23.0-1_amd64.deb
-sudo dpkg -i abcop_0.23.0-1_amd64.deb
+# example for v0.24.0 — use the asset name from the release page
+curl -LO https://github.com/adrianov/abcop/releases/download/v0.24.0/abcop_0.24.0-1_amd64.deb
+sudo dpkg -i abcop_0.24.0-1_amd64.deb
 man abcop
 ```
 
@@ -62,7 +62,7 @@ Fitzpatrick defined both method and module scope; abcop gates both:
 | Rule | Severity | Meaning |
 |---|---|---|
 | `Metrics/AbcSize` | C | function ABC above `--max-abc` (default 17). A normal scan reports a rise vs `HEAD`; `--full` and `--everything` report every function over the ceiling |
-| `Metrics/ModuleAbcSize` | W | module ABC above `--max-module-abc` (default 120). A normal scan reports a rise vs `HEAD`; `--full` and `--everything` report every production module over the ceiling |
+| `Metrics/ModuleAbcSize` | W | module ABC above `--max-module-abc` (default 120). A normal scan reports a rise vs `HEAD`; `--full` and `--everything` report every production module over the ceiling. Unscoped scans (named paths, MCP path/inline) exempt test trees |
 | `UsedOnce` | W | local written once and read once, inside a function the edit changed. `--full` and `--everything` report every such local |
 | `NeverUsed` | W | local written and never read, inside a function the edit changed. Same whole-tree switch as UsedOnce |
 
@@ -210,7 +210,8 @@ to `HEAD`:
   to the ceiling. The message asks to return to the previous score when
   that score was already over the ceiling (`rose from 200 to 210 -- back
   to 200 or below`). When `HEAD` was under the ceiling, the target is the
-  ceiling.
+  ceiling. Unscoped path analysis and MCP inspect (path or inline) exempt
+  test trees from ModuleAbcSize.
 - **No `HEAD` blob** (not a git checkout, or an untracked file) reports
   every method over the ceiling, every local, and every module over the
   ceiling.
@@ -268,7 +269,7 @@ gem. Tool:
 
 | Tool | Purpose |
 |---|---|
-| `abcop_inspection` | Analyse via `path` / `paths` (string or array) and/or inline `source_code`; returns compact offense JSON (`code`, `line`, `column`, `message`; `score` / `vector` for ABC rules). Same edit filter as a normal scan: AbcSize and ModuleAbcSize only when the score rose against `HEAD`, UsedOnce and NeverUsed only inside functions the edit changed. A new module is held to the module ceiling. Always pass an explicit project path — omitting targets errors out (avoids scanning `$HOME` when MCP `cwd` is mis-set). |
+| `abcop_inspection` | Analyse via `path` / `paths` (string or array) and/or inline `source_code`; returns compact offense JSON (`code`, `line`, `column`, `message`; `score` / `vector` for ABC rules). Same edit filter as a normal scan: AbcSize and ModuleAbcSize only when the score rose against `HEAD`, UsedOnce and NeverUsed only inside functions the edit changed. A new module is held to the module ceiling. ModuleAbcSize still exempts test trees (same as an unscoped CLI scan). Always pass an explicit project path — omitting targets errors out (avoids scanning `$HOME` when MCP `cwd` is mis-set). |
 
 - MCP Registry name: `mcp-name: io.github.adrianov/abcop`
 
