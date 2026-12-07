@@ -1,4 +1,4 @@
-.TH ABCOP 1 "2026-10-23" "abcop 0.23.0" "User Commands"
+.TH ABCOP 1 "2026-12-07" "abcop 0.24.0" "User Commands"
 .SH NAME
 abcop \- must\-have ABC complexity gate for AI development. Ruby, Rust, Python, Go, JS/TS, C/C++, PHP, Java, C#, Swift, Zig, Dart, Solidity, Haskell, ObjC
 .SH SYNOPSIS
@@ -143,7 +143,8 @@ including a legacy module already over the ceiling. A file missing from
 HEAD is held to the ceiling. The message asks to return to the previous
 score when that score was already over the ceiling, and to the ceiling
 otherwise.
-Test suites and test directories are exempt on full scans.
+Test suites and test directories are exempt on unscoped scans
+(no changeset), including MCP path and inline inspect.
 .B \-\-full
 and
 .B \-\-everything
@@ -321,6 +322,7 @@ Start an MCP (Model Context Protocol) server on stdio for AI clients.
 Exposes
 .B abcop_inspection
 (ABC / UsedOnce / NeverUsed; LSP\-shaped offense JSON).
+ModuleAbcSize exempts test trees on that path, matching an unscoped CLI scan.
 .TP
 .B \-\-dump\-tree " FILE"
 Debug aid: print the tree\-sitter syntax tree of a single file and exit.
