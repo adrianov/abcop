@@ -136,4 +136,57 @@ mod tests {
         assert!(json.contains("NeverUsed"), "{json}");
         let _ = std::fs::remove_dir_all(dir);
     }
+
+    /// Dense enough that module ABC exceeds the production ceiling.
+    fn dense_spec_src() -> String {
+        let mut src = String::from("RSpec.describe \"Upload\" do\n");
+        for name in ["a", "b", "c", "d", "e", "f"] {
+            src.push_str(&format!("  it \"{name}\" do\n"));
+            for _ in 0..12 {
+                src.push_str(
+                    "    expect(foo).to eq(1)\n    expect(bar).to eq(2)\n    expect(baz).to eq(3)\n",
+                );
+            }
+            src.push_str("  end\n");
+        }
+        src.push_str("end\n");
+        src
+    }
+
+    fn assert_no_module_abc(json: &str) {
+        assert!(
+            !json.contains("ModuleAbcSize"),
+            "MCP must drop ModuleAbcSize on specs: {json}"
+        );
+    }
+
+    fn write_dense_spec() -> (PathBuf, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("abcop_mcp_spec_path_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let file = dir.join("spec/services/upload_animations_spec.rb");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, dense_spec_src()).unwrap();
+        (dir, file)
+    }
+
+    #[test]
+    fn path_inspect_drops_module_abc_on_specs() {
+        let (dir, file) = write_dense_spec();
+        assert_no_module_abc(
+            &inspect(&State::default(), vec![file.display().to_string()], None).unwrap(),
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn inline_inspect_drops_module_abc_on_specs() {
+        assert_no_module_abc(
+            &inspect(
+                &State::default(),
+                vec!["spec/services/upload_animations_spec.rb".into()],
+                Some(dense_spec_src()),
+            )
+            .unwrap(),
+        );
+    }
 }

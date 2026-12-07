@@ -122,6 +122,17 @@ fn full_scan_drops_module_abc_on_test_trees() {
 }
 
 #[test]
+fn inline_analyze_drops_module_abc_on_test_trees() {
+    let (dir, file, src) = spec_fixture("inline");
+    let r = analyze_src(&file, src.as_bytes(), None, test_limits());
+    assert_eq!(
+        r.module_abc, None,
+        "MCP inline analyze_src must match the unscoped test-tree exemption"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn explicit_html_is_not_scored_as_ruby() {
     let dir = std::env::temp_dir().join(format!("abcop_html_skip_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
