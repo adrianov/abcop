@@ -62,7 +62,7 @@ Fitzpatrick defined both method and module scope; abcop gates both:
 | Rule | Severity | Meaning |
 |---|---|---|
 | `Metrics/AbcSize` | C | function ABC above `--max-abc` (default 17). A normal scan reports a rise vs `HEAD`; `--full` and `--everything` report every function over the ceiling |
-| `Metrics/ModuleAbcSize` | W | module ABC above `--max-module-abc` (default 120). A normal scan reports a rise vs `HEAD`; `--full` and `--everything` report every production module over the ceiling. Unscoped scans (named paths, MCP path/inline) exempt test trees |
+| `Metrics/ModuleAbcSize` | W | module ABC above `--max-module-abc` (default 120). A normal scan reports a rise vs `HEAD`; `--full` and `--everything` report every production module over the ceiling. Test trees are always exempt |
 | `UsedOnce` | W | local written once and read once, inside a function the edit changed. `--full` and `--everything` report every such local |
 | `NeverUsed` | W | local written and never read, inside a function the edit changed. Same whole-tree switch as UsedOnce |
 
@@ -210,8 +210,8 @@ to `HEAD`:
   to the ceiling. The message asks to return to the previous score when
   that score was already over the ceiling (`rose from 200 to 210 -- back
   to 200 or below`). When `HEAD` was under the ceiling, the target is the
-  ceiling. Unscoped path analysis and MCP inspect (path or inline) exempt
-  test trees from ModuleAbcSize.
+  ceiling. Test trees are always exempt from ModuleAbcSize (dirty-tree /
+  `--mr`, named paths, and MCP inspect).
 - **No `HEAD` blob** (not a git checkout, or an untracked file) reports
   every method over the ceiling, every local, and every module over the
   ceiling.
@@ -269,7 +269,7 @@ gem. Tool:
 
 | Tool | Purpose |
 |---|---|
-| `abcop_inspection` | Analyse via `path` / `paths` (string or array) and/or inline `source_code`; returns compact offense JSON (`code`, `line`, `column`, `message`; `score` / `vector` for ABC rules). Same edit filter as a normal scan: AbcSize and ModuleAbcSize only when the score rose against `HEAD`, UsedOnce and NeverUsed only inside functions the edit changed. A new module is held to the module ceiling. ModuleAbcSize still exempts test trees (same as an unscoped CLI scan). Always pass an explicit project path — omitting targets errors out (avoids scanning `$HOME` when MCP `cwd` is mis-set). |
+| `abcop_inspection` | Analyse via `path` / `paths` (string or array) and/or inline `source_code`; returns compact offense JSON (`code`, `line`, `column`, `message`; `score` / `vector` for ABC rules). Same edit filter as a normal scan: AbcSize and ModuleAbcSize only when the score rose against `HEAD`, UsedOnce and NeverUsed only inside functions the edit changed. A new module is held to the module ceiling. ModuleAbcSize always exempts test trees. Always pass an explicit project path — omitting targets errors out (avoids scanning `$HOME` when MCP `cwd` is mis-set). |
 
 - MCP Registry name: `mcp-name: io.github.adrianov/abcop`
 

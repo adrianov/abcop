@@ -84,9 +84,9 @@ pub(crate) fn analyze_one(
     r
 }
 
-/// Narrow to the changeset (or drop ModuleAbcSize on test trees when
-/// unscoped), then apply the HEAD edit filter. Shared by `analyze_one`
-/// and MCP inline `analyze_src`.
+/// Narrow to the changeset (and drop ModuleAbcSize on test trees), then
+/// apply the HEAD edit filter. Shared by `analyze_one` and MCP inline
+/// `analyze_src`.
 fn apply_scope(
     changeset: Option<&git_changes::Changeset>,
     limits: Limits,

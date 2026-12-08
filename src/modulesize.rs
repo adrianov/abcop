@@ -2,7 +2,7 @@
 //! New modules must stay under [`MAX_ABC`]. An existing module may stay over
 //! that ceiling when its score does not rise against `HEAD`.
 //! Classification mirrors refactor_gpt quality standards: spec/test trees
-//! and test-file suffixes are exempt on unscoped scans (no changeset).
+//! and test-file suffixes are always exempt.
 
 mod classify;
 #[cfg(test)]
@@ -106,7 +106,7 @@ pub(crate) fn finding_message(m: &ModuleAbc, ceiling: f64, show_budget: bool) ->
     format!("Assignment Branch Condition size for module {lead}. [{numbers}]{suffix}")
 }
 
-/// Drop non-production ModuleAbcSize hits on unscoped scans (no changeset).
+/// Drop ModuleAbcSize hits on test / fixture paths in every scan mode.
 pub(crate) fn drop_non_production(path: &str, module_abc: &mut Option<ModuleAbc>) {
     if module_abc.is_some() && is_test_path(path) {
         *module_abc = None;

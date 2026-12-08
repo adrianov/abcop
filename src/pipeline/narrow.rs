@@ -1,17 +1,18 @@
 //! Changeset narrowing: a fresh or cached result is trimmed to the lines
 //! this working-tree change actually touches. ModuleAbcSize is a whole-file
-//! score, so it is left for the HEAD edit filter.
+//! score (left for the HEAD edit filter on production paths) and is always
+//! dropped on test trees.
 
 use crate::git_changes;
 use crate::modulesize;
 use crate::output::FileResult;
 
 /// Drops function and local diagnostics outside the changed lines.
-/// No changeset (CLI `--full`, default path scan, MCP path/inline) drops
-/// ModuleAbcSize on non-production paths.
+/// ModuleAbcSize on non-production paths is cleared in every mode
+/// (dirty-tree / `--mr`, named paths, MCP, `--full`).
 pub(super) fn apply(changeset: Option<&git_changes::Changeset>, r: &mut FileResult) {
+    modulesize::drop_non_production(&r.path, &mut r.module_abc);
     let Some(cs) = changeset else {
-        modulesize::drop_non_production(&r.path, &mut r.module_abc);
         return;
     };
     let Some(rel) = cs.rel_of(&r.path) else {
