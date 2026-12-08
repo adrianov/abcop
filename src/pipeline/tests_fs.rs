@@ -113,9 +113,9 @@ fn spec_fixture(tag: &str) -> (std::path::PathBuf, std::path::PathBuf, String) {
 #[test]
 fn full_scan_drops_module_abc_on_test_trees() {
     let (dir, file, _) = spec_fixture("full");
-    let r = analyze_one(&file, None, test_limits(), None, None);
     assert_eq!(
-        r.module_abc, None,
+        analyze_one(&file, None, test_limits(), None, None).module_abc,
+        None,
         "full scans keep the test-tree exemption"
     );
     let _ = std::fs::remove_dir_all(&dir);
@@ -146,9 +146,9 @@ fn scoped_scan_drops_module_abc_on_test_trees() {
 #[test]
 fn inline_analyze_drops_module_abc_on_test_trees() {
     let (dir, file, src) = spec_fixture("inline");
-    let r = analyze_src(&file, src.as_bytes(), None, test_limits());
     assert_eq!(
-        r.module_abc, None,
+        analyze_src(&file, src.as_bytes(), None, test_limits()).module_abc,
+        None,
         "MCP inline analyze_src must match the test-tree exemption"
     );
     let _ = std::fs::remove_dir_all(&dir);
