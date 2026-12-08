@@ -23,7 +23,7 @@ Feature: Default skip policy
     When an "--mr" scope resolves its file list
     Then UsedOnce and NeverUsed still run on the test files
     And AbcSize reports changed methods over the method ceiling
-    And ModuleAbcSize re-scores from changed methods only
+    And ModuleAbcSize stays quiet on those test files
     And route tables are excluded entirely
     And the goal is compact reviews that stay within the MR's task scope
 

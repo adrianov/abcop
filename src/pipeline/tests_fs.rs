@@ -122,12 +122,34 @@ fn full_scan_drops_module_abc_on_test_trees() {
 }
 
 #[test]
+fn scoped_scan_drops_module_abc_on_test_trees() {
+    let (dir, file, _) = spec_fixture("scoped");
+    assert_eq!(
+        analyze_one(
+            &file,
+            None,
+            test_limits(),
+            Some(&scoped_changeset(
+                &dir,
+                "test/commit_plan_finalize_test.rb",
+                400,
+            )),
+            None,
+        )
+        .module_abc,
+        None,
+        "dirty-tree / --mr scans must exempt test trees from ModuleAbcSize"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn inline_analyze_drops_module_abc_on_test_trees() {
     let (dir, file, src) = spec_fixture("inline");
     let r = analyze_src(&file, src.as_bytes(), None, test_limits());
     assert_eq!(
         r.module_abc, None,
-        "MCP inline analyze_src must match the unscoped test-tree exemption"
+        "MCP inline analyze_src must match the test-tree exemption"
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
