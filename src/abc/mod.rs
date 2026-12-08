@@ -330,6 +330,33 @@ mod tests {
     }
 
     #[test]
+    fn rspec_example_groups_are_containers_not_units() {
+        let s = scores(
+            "RSpec.describe \"Feed\" do\n  shared_examples_for \"page\" do\n    it \"renders\" do\n      expect(1).to eq(1)\n    end\n  end\n  example_group \"nested\" do\n    it_behaves_like \"page\" do\n      let(:item) { build(:item) }\n    end\n  end\n  context \"when filtered\" do\n    before { prepare }\n    it \"lists\" do\n      a = 1\n      b = a + 1\n      c = b + 1\n      d = c + 1\n      e = d + 1\n      f = e + 1\n      g = f + 1\n      h = g + 1\n      i = h + 1\n      j = i + 1\n      k = j + 1\n      m = k + 1\n      n = m + 1\n      o = n + 1\n      p = o + 1\n      q = p + 1\n      r = q + 1\n      expect(r).to eq(1)\n    end\n  end\nend\n",
+        );
+        let names: Vec<_> = s.iter().map(|o| o.name.as_str()).collect();
+        for group in [
+            "describe",
+            "context",
+            "example_group",
+            "shared_examples_for",
+            "it_behaves_like",
+        ] {
+            assert!(
+                !names.contains(&group),
+                "{group} must be a container, got {names:?}"
+            );
+        }
+        assert!(names.contains(&"it"), "examples stay units: {names:?}");
+        assert!(names.contains(&"let"), "lets stay units: {names:?}");
+        assert!(names.contains(&"before"), "hooks stay units: {names:?}");
+        assert!(
+            s.iter().any(|o| o.name == "it" && o.score > 17.0),
+            "a dense example still exceeds the ceiling: {s:?}"
+        );
+    }
+
+    #[test]
     fn iterating_block_rolls_into_outer_block_but_toplevel_each_is_a_unit() {
         let names: Vec<_> = scores(
             "match do\n  list.each do |item|\n    item.values.map { |v| v * 2 }\n  end\nend\n",
