@@ -102,7 +102,10 @@ parity and `# rubocop:disable` directives) and
 Ruby method counting matches RuboCop 1.89 byte-for-byte
 (`scripts/compare_parity.py`). A block outside a method (`match do`,
 `before do`, a class-level `each`) is its own unit; `each` / `map` /
-`select` still roll into the block that contains them.
+`select` still roll into the block that contains them. RSpec example
+groups (`describe` / `context` / `example_group` / shared examples /
+`feature` / `it_behaves_like`) are containers only — nested `it` /
+`let` / `before` stay units.
 
 ## Advantages
 

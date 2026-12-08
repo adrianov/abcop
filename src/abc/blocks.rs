@@ -5,6 +5,9 @@
 //! `define_method`, and it is not an iteration block nested in another
 //! block (`select` / `map` / `sum` roll into that block). A class-level
 //! `each` has nowhere to roll, so it is a unit.
+//!
+//! RSpec example groups (`describe` / `context` / …) are containers, not
+//! units: nesting more `it` / `let` / `before` must not tax the group.
 
 use tree_sitter::Node;
 
@@ -45,6 +48,38 @@ fn skip_block(fm: &FileModel, block: Node) -> bool {
     block.parent().is_some_and(|p| p.kind() == "lambda")
         || enclosed_by_method(fm, block)
         || rolls_into_block(fm, block)
+        || example_group_container(fm, block)
+}
+
+/// RSpec example groups (and Capybara `feature`) organize examples; they
+/// are not algorithms. Same for `it_behaves_like` blocks, which open a
+/// nested group for lets/hooks. Receiver form (`RSpec.describe`) shares
+/// the method name.
+fn example_group_container(fm: &FileModel, block: Node) -> bool {
+    let Some(call) = block.parent() else {
+        return false;
+    };
+    if call.kind() != "call" {
+        return false;
+    }
+    call.child_by_field_name("method").is_some_and(|m| {
+        matches!(
+            fm.text(m),
+            "example_group"
+                | "describe"
+                | "context"
+                | "xdescribe"
+                | "fdescribe"
+                | "xcontext"
+                | "fcontext"
+                | "shared_examples"
+                | "shared_examples_for"
+                | "shared_context"
+                | "feature"
+                | "it_behaves_like"
+                | "it_should_behave_like"
+        )
+    })
 }
 
 fn named_lambda(fm: &FileModel, n: Node) -> Option<String> {
