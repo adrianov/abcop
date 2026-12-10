@@ -63,12 +63,12 @@ Fitzpatrick defined both method and module scope; abcop gates both:
 |---|---|---|
 | `Metrics/AbcSize` | C | function ABC above `--max-abc` (default 17). A normal scan reports a rise vs `HEAD`; `--full` and `--everything` report every function over the ceiling |
 | `Metrics/ModuleAbcSize` | W | module ABC above `--max-module-abc` (default 120). A normal scan reports a rise vs `HEAD`; `--full` and `--everything` report every production module over the ceiling. Test trees are always exempt |
-| `UsedOnce` | W | opt-in (`--only used-once`): local written once and read once, inside a function the edit changed. `--full` and `--everything` report every such local |
+| `UsedOnce` | W | opt-in (`--used-once`): local written once and read once, inside a function the edit changed. With `--full` / `--everything`, every such local |
 | `NeverUsed` | W | local written and never read, inside a function the edit changed. `--full` and `--everything` report every such local |
 
 A sparse wrapper and a dense god-object can share a line count; ABC
 separates them. Complexity is the gate — never a line budget. NeverUsed
-is secondary; UsedOnce is opt-in.
+is secondary; UsedOnce is opt-in via `--used-once`.
 
 ## Built for AI workflows
 
@@ -129,7 +129,8 @@ abcop [OPTIONS] PATH...
 | `[PATH]...` | auto | targets; omitted → [scope selection](#scope-selection) |
 | `--max-abc N` | `17` | function ABC ceiling |
 | `--max-module-abc N` | `120` | module ABC ceiling |
-| `--only abc\|used-once\|never-used` | AbcSize + NeverUsed | single check (UsedOnce only via `--only used-once`) |
+| `--used-once` | off | also run UsedOnce (keeps AbcSize and NeverUsed) |
+| `--only abc\|used-once\|never-used` | — | run one check exclusively |
 | `--full` | off | whole production tree; every function over the ceiling plus every NeverUsed local (default skips stay on) |
 | `--everything` | off | no gitignore / hidden / vendored pruning (`ignore` in the user config still applies); same full report as `--full` |
 | `--format text\|json\|jsonl` | `text` | CI-friendly output |
@@ -145,10 +146,11 @@ Exit codes: `0` clean, `1` findings, `2` usage error.
 ```sh
 abcop app lib                          # two trees; rises and edited functions only
 abcop --format jsonl lib > abcop.jsonl # streaming CI / agent input
-abcop --only used-once src             # inline candidates in edited functions
+abcop --used-once src                  # defaults plus inline candidates
+abcop --only used-once src             # UsedOnce alone (no AbcSize / NeverUsed)
 abcop --max-abc 12 --only abc lib      # stricter function budget
-abcop --full lib                       # every function over the ceiling, every NeverUsed local
-abcop --everything lib                 # same report, with no default pruning
+abcop --full --used-once lib           # whole tree including UsedOnce locals
+abcop --everything lib                 # same report as --full, with no default pruning
 abcop --max-module-abc 80 lib          # stricter module budget
 abcop --sort-by-score --only abc lib   # worst first
 abcop --uncommitted                    # pre-commit; rises and edited functions only
@@ -206,7 +208,7 @@ to `HEAD`:
 - **NeverUsed** reports only inside a function whose text changed against
   `HEAD`. A local in a function the edit did not touch stays quiet.
   Locals outside any function still report. **UsedOnce** is the same
-  scope when enabled with `--only used-once` (off by default).
+  scope when enabled with `--used-once` (off by default).
 - **ModuleAbcSize** reports a module over `--max-module-abc` only when its
   whole-file score is strictly higher than that file in `HEAD`. A score
   that stayed the same or fell stays quiet, including a legacy module
@@ -218,7 +220,7 @@ to `HEAD`:
   `--mr`, named paths, and MCP inspect).
 - **No `HEAD` blob** (not a git checkout, or an untracked file) reports
   every method over the ceiling, every NeverUsed local, and every module
-  over the ceiling (UsedOnce still needs `--only used-once`).
+  over the ceiling (UsedOnce still needs `--used-once`).
 
 `--uncommitted` and `--mr` also drop function and local findings on lines
 the diff did not touch.
@@ -227,8 +229,8 @@ the diff did not touch.
 
 `--full` and `--everything` report every method over `--max-abc`, every
 NeverUsed local, and every production module over `--max-module-abc`.
-UsedOnce still needs `--only used-once`. ModuleAbcSize still exempts test
-trees on those runs. `--full` keeps the default skips. `--everything`
+Add `--used-once` for inline candidates too. ModuleAbcSize still exempts
+test trees on those runs. `--full` keeps the default skips. `--everything`
 lifts gitignore, hidden directories, and vendored/generated/test pruning.
 `ignore` in the user config still applies to both.
 
@@ -274,7 +276,7 @@ gem. Tool:
 
 | Tool | Purpose |
 |---|---|
-| `abcop_inspection` | Analyse via `path` / `paths` (string or array) and/or inline `source_code`; returns compact offense JSON (`code`, `line`, `column`, `message`; `score` / `vector` for ABC rules). Same edit filter as a normal scan: AbcSize and ModuleAbcSize only when the score rose against `HEAD`, NeverUsed only inside functions the edit changed. UsedOnce is off by default (CLI: `--only used-once`). A new module is held to the module ceiling. ModuleAbcSize always exempts test trees. Always pass an explicit project path — omitting targets errors out (avoids scanning `$HOME` when MCP `cwd` is mis-set). |
+| `abcop_inspection` | Analyse via `path` / `paths` (string or array) and/or inline `source_code`; returns compact offense JSON (`code`, `line`, `column`, `message`; `score` / `vector` for ABC rules). Same edit filter as a normal scan: AbcSize and ModuleAbcSize only when the score rose against `HEAD`, NeverUsed only inside functions the edit changed. UsedOnce is off here (CLI: `--used-once`). A new module is held to the module ceiling. ModuleAbcSize always exempts test trees. Always pass an explicit project path — omitting targets errors out (avoids scanning `$HOME` when MCP `cwd` is mis-set). |
 
 - MCP Registry name: `mcp-name: io.github.adrianov/abcop`
 
