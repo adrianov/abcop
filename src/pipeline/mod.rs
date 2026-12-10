@@ -18,22 +18,7 @@ mod tests;
 #[cfg(test)]
 mod tests_fs;
 
-#[derive(Debug)]
-pub(crate) struct Checks {
-    pub want_abc: bool,
-    pub want_used: bool,
-    pub want_never: bool,
-}
-
-impl Checks {
-    pub fn new(only: Option<&str>) -> Self {
-        Self {
-            want_abc: only.is_none_or(|o| o == "abc"),
-            want_used: only.is_none_or(|o| o == "used-once"),
-            want_never: only.is_none_or(|o| o == "never-used"),
-        }
-    }
-}
+pub(crate) use crate::checks::Checks;
 
 fn blank_with(path: &std::path::Path) -> crate::output::FileResult {
     crate::output::FileResult {

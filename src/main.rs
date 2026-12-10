@@ -2,6 +2,7 @@
 
 mod abc;
 mod cache;
+mod checks;
 mod clike;
 mod csharp;
 mod dart;
@@ -72,7 +73,8 @@ pub(crate) struct Cli {
     /// Maximum module ABC score before reporting
     #[arg(long, default_value_t = modulesize::MAX_ABC)]
     pub(crate) max_module_abc: f64,
-    /// Run only one of the checks
+    /// Run only one of the checks (default: AbcSize, ModuleAbcSize, and
+    /// NeverUsed; UsedOnce needs `--only used-once`)
     #[arg(long, value_parser = ["abc", "used-once", "never-used"])]
     pub(crate) only: Option<String>,
     /// Scan the last MR explicitly: changes since branching from
@@ -87,12 +89,13 @@ pub(crate) struct Cli {
     pub(crate) uncommitted: bool,
     /// Scan the whole production tree instead of the scoped run (default
     /// skips for vendored/generated/test trees stay active). Reports every
-    /// function over `--max-abc` and every local, not only the current edit.
+    /// function over `--max-abc` and every NeverUsed local, not only the
+    /// current edit (UsedOnce still needs `--only used-once`)
     #[arg(long, conflicts_with_all = ["mr", "everything"])]
     pub(crate) full: bool,
     /// Scan literally everything below the target: no gitignore, no hidden
     /// skipping, no vendored/generated/test pruning. Same full report as
-    /// `--full`: every function over `--max-abc` and every local.
+    /// `--full`: every function over `--max-abc` and every NeverUsed local
     #[arg(long, conflicts_with_all = ["mr", "full"])]
     pub(crate) everything: bool,
     /// Disable the on-disk result cache

@@ -13,6 +13,7 @@ mod host;
 mod tests;
 
 use crate::abc::{AbcOffense, Limits};
+use crate::checks::Checks;
 use crate::directives::{self, Directives};
 use crate::never_used::NeverUsedOffense;
 use crate::output::FileResult;
@@ -20,22 +21,6 @@ use crate::paths::{Lang, parse_file_lang};
 use crate::used_once::UsedOnceOffense;
 
 pub(crate) use host::is_host;
-
-struct Want {
-    abc: bool,
-    used: bool,
-    never: bool,
-}
-
-impl Want {
-    fn new(only: Option<&str>) -> Self {
-        Self {
-            abc: only.is_none_or(|o| o == "abc"),
-            used: only.is_none_or(|o| o == "used-once"),
-            never: only.is_none_or(|o| o == "never-used"),
-        }
-    }
-}
 
 /// Analyse JS/TS embedded in a template host into `r`.
 pub(crate) fn analyze(
@@ -45,14 +30,14 @@ pub(crate) fn analyze(
     only: Option<&str>,
     limits: Limits,
 ) {
-    let want = Want::new(only);
+    let checks = Checks::new(only);
     finish(
         r,
         src,
         &directives::parse(&String::from_utf8_lossy(src)),
-        &want,
+        &checks,
         limits,
-        score_all(path, src, &want),
+        score_all(path, src, &checks),
     );
 }
 
@@ -60,22 +45,22 @@ fn finish(
     r: &mut FileResult,
     src: &[u8],
     dirs: &Directives,
-    want: &Want,
+    checks: &Checks,
     limits: Limits,
     scored: (Vec<AbcOffense>, Vec<UsedOnceOffense>, Vec<NeverUsedOffense>),
 ) {
     let (all_scores, used, never) = scored;
     r.record_module(src, &all_scores, limits.module);
-    if want.abc {
+    if checks.want_abc {
         r.abc = keep_abc(dirs, all_scores, limits.method);
     }
-    if want.used {
+    if checks.want_used {
         r.used_once = used
             .into_iter()
             .filter(|o| !dirs.suppresses_all(o.line))
             .collect();
     }
-    if want.never {
+    if checks.want_never {
         r.never_used = never;
     }
 }
@@ -83,20 +68,20 @@ fn finish(
 fn score_all(
     path: &std::path::Path,
     src: &[u8],
-    want: &Want,
+    checks: &Checks,
 ) -> (Vec<AbcOffense>, Vec<UsedOnceOffense>, Vec<NeverUsedOffense>) {
     let mut all_scores = Vec::new();
     let mut used = Vec::new();
     let mut never = Vec::new();
     for frag in extract::fragments(path, src) {
-        score_one(&frag, want, &mut all_scores, &mut used, &mut never);
+        score_one(&frag, checks, &mut all_scores, &mut used, &mut never);
     }
     (all_scores, used, never)
 }
 
 fn score_one(
     frag: &extract::Fragment,
-    want: &Want,
+    checks: &Checks,
     all_scores: &mut Vec<AbcOffense>,
     used: &mut Vec<UsedOnceOffense>,
     never: &mut Vec<NeverUsedOffense>,
@@ -109,28 +94,28 @@ fn score_one(
             .into_iter()
             .map(|o| remap_abc(frag, o)),
     );
-    collect_usage(frag, &tree, want, used, never);
+    collect_usage(frag, &tree, checks, used, never);
 }
 
 fn collect_usage(
     frag: &extract::Fragment,
     tree: &tree_sitter::Tree,
-    want: &Want,
+    checks: &Checks,
     used: &mut Vec<UsedOnceOffense>,
     never: &mut Vec<NeverUsedOffense>,
 ) {
-    if !(want.used || want.never) || !js_family(frag.lang) {
+    if !(checks.want_used || checks.want_never) || !js_family(frag.lang) {
         return;
     }
     let scopes = crate::clike::collect_scopes(&frag.code, tree, frag.lang);
-    if want.used {
+    if checks.want_used {
         used.extend(
             usage_once(frag, &scopes)
                 .into_iter()
                 .map(|o| remap_used(frag, o)),
         );
     }
-    if want.never {
+    if checks.want_never {
         never.extend(
             usage_never(frag, &scopes)
                 .into_iter()
