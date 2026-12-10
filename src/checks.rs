@@ -1,8 +1,18 @@
 //! Which inspections a scan runs — one owned selection built at the CLI
 //! or MCP boundary and passed through analysis and the cache key.
 //!
-//! Default: AbcSize + NeverUsed. UsedOnce is opt-in via `--used-once`
-//! (additive) or `--only used-once` (exclusive).
+//! Default: AbcSize + NeverUsed. Adjust with `--with`, `--without`, or
+//! replace outright with `--only`.
+
+use clap::ValueEnum;
+
+/// Individual selectable check names accepted by `--only`, `--with`, `--without`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, ValueEnum)]
+pub(crate) enum Check {
+    Abc,
+    UsedOnce,
+    NeverUsed,
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct Checks {
@@ -13,71 +23,121 @@ pub(crate) struct Checks {
 
 impl Default for Checks {
     fn default() -> Self {
-        Self::new(None, false)
+        Self {
+            want_abc: true,
+            want_used: false,
+            want_never: true,
+        }
     }
 }
 
 impl Checks {
-    /// Build from CLI flags. `only` is exclusive (`--only`); `used_once`
-    /// is additive (`--used-once`) and applies only when `only` is unset.
-    pub fn new(only: Option<&str>, used_once: bool) -> Self {
+    /// Build from CLI flags. Non-empty `only` replaces the defaults; otherwise
+    /// start from defaults, add `with`, then subtract `without`.
+    pub fn from_cli(only: &[Check], with: &[Check], without: &[Check]) -> Self {
+        if !only.is_empty() {
+            return Self::none().apply(only, true);
+        }
+        Self::default().apply(with, true).apply(without, false)
+    }
+
+    /// Exclusive single-check selection.
+    pub fn only(check: Check) -> Self {
+        Self::none().apply(&[check], true)
+    }
+
+    /// Default selection plus one extra check (e.g. `Check::UsedOnce`).
+    #[cfg(test)]
+    pub fn with(check: Check) -> Self {
+        Self::default().apply(&[check], true)
+    }
+
+    fn none() -> Self {
         Self {
-            want_abc: only.is_none_or(|o| o == "abc"),
-            want_used: match only {
-                Some("used-once") => true,
-                Some(_) => false,
-                None => used_once,
-            },
-            want_never: only.is_none_or(|o| o == "never-used"),
+            want_abc: false,
+            want_used: false,
+            want_never: false,
         }
     }
 
-    /// Exclusive `--only` selection.
-    pub fn only(name: &str) -> Self {
-        Self::new(Some(name), false)
+    fn apply(mut self, list: &[Check], on: bool) -> Self {
+        for &c in list {
+            match c {
+                Check::Abc => self.want_abc = on,
+                Check::UsedOnce => self.want_used = on,
+                Check::NeverUsed => self.want_never = on,
+            }
+        }
+        self
     }
 
-    /// Default set plus UsedOnce (`--used-once`).
-    pub fn with_used_once() -> Self {
-        Self::new(None, true)
-    }
-
-    /// Cache fingerprint for this selection — same value analysis uses.
+    /// Bijective cache fingerprint for this selection — same value analysis uses.
     pub fn cache_tag(self) -> &'static str {
         match (self.want_abc, self.want_used, self.want_never) {
-            (true, false, true) => "",
-            (true, true, true) => "+used-once",
-            (true, false, false) => "abc",
-            (false, true, false) => "used-once",
-            (false, false, true) => "never-used",
-            _ => "custom",
+            (true, false, true) => "a-n",
+            (true, true, true) => "aun",
+            (true, false, false) => "a--",
+            (false, true, false) => "-u-",
+            (false, false, true) => "--n",
+            (true, true, false) => "au-",
+            (false, true, true) => "-un",
+            (false, false, false) => "---",
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::Checks;
+    use std::collections::HashSet;
+
+    use super::{Check, Checks};
 
     #[test]
-    fn used_once_off_by_default() {
-        let def = Checks::default();
-        assert!(def.want_abc && def.want_never && !def.want_used);
-        assert_eq!(def.cache_tag(), "");
+    fn default_runs_abc_and_never_used_only() {
+        let c = Checks::from_cli(&[], &[], &[]);
+        assert_eq!(c, Checks::default());
+        assert!(c.want_abc && !c.want_used && c.want_never);
     }
 
     #[test]
-    fn used_once_flag_is_additive() {
-        let on = Checks::with_used_once();
-        assert!(on.want_abc && on.want_used && on.want_never);
-        assert_eq!(on.cache_tag(), "+used-once");
+    fn with_and_without_compose_over_defaults() {
+        let added = Checks::from_cli(&[], &[Check::UsedOnce], &[]);
+        assert!(added.want_abc && added.want_used && added.want_never);
+
+        let dropped = Checks::from_cli(&[], &[], &[Check::NeverUsed]);
+        assert!(dropped.want_abc && !dropped.want_used && !dropped.want_never);
+
+        let both = Checks::from_cli(&[], &[Check::UsedOnce], &[Check::NeverUsed]);
+        assert!(both.want_abc && both.want_used && !both.want_never);
+
+        let without_wins = Checks::from_cli(&[], &[Check::UsedOnce], &[Check::UsedOnce]);
+        assert!(!without_wins.want_used);
     }
 
     #[test]
-    fn only_used_once_is_exclusive() {
-        let used = Checks::only("used-once");
-        assert!(!used.want_abc && used.want_used && !used.want_never);
-        let ignored_flag = Checks::new(Some("abc"), true);
-        assert!(ignored_flag.want_abc && !ignored_flag.want_used);
+    fn only_replaces_defaults_and_supports_lists() {
+        let single = Checks::from_cli(&[Check::UsedOnce], &[], &[]);
+        assert!(!single.want_abc && single.want_used && !single.want_never);
+
+        let pair = Checks::from_cli(&[Check::Abc, Check::UsedOnce], &[], &[]);
+        assert!(pair.want_abc && pair.want_used && !pair.want_never);
+    }
+
+    #[test]
+    fn cache_tags_are_unique_across_all_combinations() {
+        let mut seen = HashSet::new();
+        for a in [false, true] {
+            for u in [false, true] {
+                for n in [false, true] {
+                    let c = Checks {
+                        want_abc: a,
+                        want_used: u,
+                        want_never: n,
+                    };
+                    assert!(seen.insert(c.cache_tag()));
+                }
+            }
+        }
+        assert_eq!(seen.len(), 8);
     }
 }

@@ -1,7 +1,7 @@
 //! Vectors: embedded JS in HTML/templates is scored; markup alone is quiet.
 
 use crate::abc::Limits;
-use crate::checks::Checks;
+use crate::checks::{Check, Checks};
 use crate::modulesize;
 use crate::pipeline::analyze_src;
 
@@ -25,7 +25,7 @@ fn used_names(path: &str, src: &str) -> Vec<String> {
     analyze_src(
         std::path::Path::new(path),
         src.as_bytes(),
-        Checks::with_used_once(),
+        Checks::with(Check::UsedOnce),
         limits(),
     )
     .used_once

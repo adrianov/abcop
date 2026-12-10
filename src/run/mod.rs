@@ -32,7 +32,7 @@ impl<'a> From<&'a super::Cli> for ScanRun<'a> {
     fn from(cli: &'a super::Cli) -> Self {
         Self {
             paths: &cli.paths,
-            checks: Checks::new(cli.only.as_deref(), cli.used_once),
+            checks: Checks::from_cli(&cli.only, &cli.with, &cli.without),
             limits: Limits {
                 method: cli.max_abc,
                 module: cli.max_module_abc,

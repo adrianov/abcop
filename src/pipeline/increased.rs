@@ -168,7 +168,7 @@ fn risen_priors(current: &[Unit], base: &[Unit]) -> HashMap<usize, Option<f64>> 
 
 #[cfg(test)]
 mod tests {
-    use crate::checks::Checks;
+    use crate::checks::{Check, Checks};
     use super::*;
     use crate::abc::Limits;
     use crate::modulesize;
@@ -232,7 +232,7 @@ mod tests {
             &mut r,
             path,
             src.as_bytes(),
-            Checks::only("used-once"),
+            Checks::only(Check::UsedOnce),
             limits(true),
         ));
         assert!(r.abc.is_empty());
@@ -363,7 +363,7 @@ mod tests {
                 method("legacy", "a", 20)
             ),
         );
-        let hit = scan_checks(&dir, true, Checks::with_used_once());
+        let hit = scan_checks(&dir, true, Checks::with(Check::UsedOnce));
         assert!(hit.abc.is_empty());
         assert!(hit.used_once.iter().any(|o| o.name == "tmp"));
         cleanup(&dir);
@@ -384,9 +384,9 @@ mod tests {
         assert!(hit.never_used.iter().any(|o| o.name == "m"));
         let absolute = scan(&dir, false);
         assert!(absolute.never_used.iter().any(|o| o.name == "stale"));
-        let used = scan_checks(&dir, false, Checks::with_used_once());
+        let used = scan_checks(&dir, false, Checks::with(Check::UsedOnce));
         assert!(used.used_once.iter().any(|o| o.name == "tmp"));
-        let used_increased = scan_checks(&dir, true, Checks::with_used_once());
+        let used_increased = scan_checks(&dir, true, Checks::with(Check::UsedOnce));
         assert!(used_increased.used_once.iter().all(|o| o.name != "tmp"));
         cleanup(&dir);
     }
@@ -417,7 +417,7 @@ mod tests {
             &dir,
             "def legacy\n  tmp = 1\n  tmp\nend\ndef other\n  n = 1\n  k = 2\n  k\nend\n",
         );
-        let hit = analyze(&dir.join("a.rb"), Checks::only("used-once"), true, None);
+        let hit = analyze(&dir.join("a.rb"), Checks::only(Check::UsedOnce), true, None);
         assert!(hit.used_once.iter().all(|o| o.name != "tmp"));
         assert!(hit.used_once.iter().any(|o| o.name == "k"));
         cleanup(&dir);
@@ -439,7 +439,7 @@ mod tests {
         let dir = repo_with_legacy("abc_untracked");
         let added = dir.join("b.rb");
         std::fs::write(&added, method("added", "c", 20)).unwrap();
-        let hit = analyze(&added, Checks::only("abc"), true, None);
+        let hit = analyze(&added, Checks::only(Check::Abc), true, None);
         assert_eq!(hit.abc.len(), 1);
         assert_eq!(hit.abc[0].name, "added");
         cleanup(&dir);
@@ -540,6 +540,16 @@ mod tests {
             .expect("new module");
         assert!(module.prior.is_none());
         assert!(module.score > modulesize::MAX_ABC);
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn without_abc_drops_method_and_module_abc() {
+        let dir = commit_ruby("mod_no_abc", &method("legacy", "a", 121));
+        write(&dir, &method("legacy", "a", 122));
+        let hit = scan_checks(&dir, false, Checks::from_cli(&[], &[], &[Check::Abc]));
+        assert!(hit.abc.is_empty());
+        assert!(hit.module_abc.is_none());
         cleanup(&dir);
     }
 

@@ -18,7 +18,7 @@ mod tests;
 #[cfg(test)]
 mod tests_fs;
 
-pub(crate) use crate::checks::Checks;
+use crate::checks::Checks;
 
 fn blank_with(path: &std::path::Path) -> crate::output::FileResult {
     crate::output::FileResult {
@@ -112,20 +112,24 @@ fn analyze_src_into(
     checks: Checks,
     limits: Limits,
 ) -> bool {
-    if crate::embed::is_host(path) {
+    let ok = if crate::embed::is_host(path) {
         crate::embed::analyze(r, path, src, checks, limits);
-        return true;
-    }
-    let file_lang = lang_for(path);
-    let Some(tree) = parse_file_lang(src, file_lang) else {
-        return true;
-    };
-    if file_lang.is_clike() {
-        backends::clike_arm(r, file_lang, src, &tree, &checks, limits);
         true
     } else {
-        backends::non_clike_arm(r, file_lang, src, tree, &checks, limits)
+        let file_lang = lang_for(path);
+        match parse_file_lang(src, file_lang) {
+            None => true,
+            Some(tree) if file_lang.is_clike() => {
+                backends::clike_arm(r, file_lang, src, &tree, &checks, limits);
+                true
+            }
+            Some(tree) => backends::non_clike_arm(r, file_lang, src, tree, &checks, limits),
+        }
+    };
+    if !checks.want_abc {
+        r.module_abc = None;
     }
+    ok
 }
 
 /// Blank result plus source bytes; None when the file cannot be read.

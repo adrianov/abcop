@@ -73,12 +73,20 @@ pub(crate) struct Cli {
     /// Maximum module ABC score before reporting
     #[arg(long, default_value_t = modulesize::MAX_ABC)]
     pub(crate) max_module_abc: f64,
-    /// Run only one of the checks (exclusive; drops the others)
-    #[arg(long, value_parser = ["abc", "used-once", "never-used"], conflicts_with = "used_once")]
-    pub(crate) only: Option<String>,
-    /// Also run UsedOnce (off by default; keeps AbcSize and NeverUsed)
-    #[arg(long)]
-    pub(crate) used_once: bool,
+    /// Run only these checks (exclusive; comma-separated or repeatable)
+    #[arg(
+        long,
+        value_enum,
+        value_delimiter = ',',
+        conflicts_with_all = ["with", "without"]
+    )]
+    pub(crate) only: Vec<checks::Check>,
+    /// Add checks to the defaults (e.g. `--with used-once`)
+    #[arg(long, value_enum, value_delimiter = ',')]
+    pub(crate) with: Vec<checks::Check>,
+    /// Drop checks from the run (e.g. `--without never-used`)
+    #[arg(long, value_enum, value_delimiter = ',')]
+    pub(crate) without: Vec<checks::Check>,
     /// Scan the last MR explicitly: changes since branching from
     /// master/main plus uncommitted work (the bare default prefers
     /// uncommitted work when the tree is dirty)
@@ -92,7 +100,7 @@ pub(crate) struct Cli {
     /// Scan the whole production tree instead of the scoped run (default
     /// skips for vendored/generated/test trees stay active). Reports every
     /// function over `--max-abc` and every NeverUsed local, not only the
-    /// current edit (add `--used-once` for inline candidates)
+    /// current edit (add `--with used-once` for inline candidates)
     #[arg(long, conflicts_with_all = ["mr", "everything"])]
     pub(crate) full: bool,
     /// Scan literally everything below the target: no gitignore, no hidden
@@ -141,5 +149,30 @@ fn run_dump_tree(paths: &[String]) -> ExitCode {
             eprintln!("{e}");
             ExitCode::from(2)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Cli, checks::Check};
+    use clap::Parser;
+
+    #[test]
+    fn cli_parses_with_without_and_only_lists() {
+        let cli = Cli::try_parse_from(["abcop", "--with", "used-once", "--without", "never-used"])
+            .unwrap();
+        assert_eq!(cli.with, vec![Check::UsedOnce]);
+        assert_eq!(cli.without, vec![Check::NeverUsed]);
+
+        let only = Cli::try_parse_from(["abcop", "--only", "abc,used-once"]).unwrap();
+        assert_eq!(only.only, vec![Check::Abc, Check::UsedOnce]);
+    }
+
+    #[test]
+    fn cli_rejects_only_with_modifiers() {
+        assert!(Cli::try_parse_from(["abcop", "--only", "abc", "--with", "used-once"]).is_err());
+        assert!(
+            Cli::try_parse_from(["abcop", "--only", "abc", "--without", "never-used"]).is_err()
+        );
     }
 }
