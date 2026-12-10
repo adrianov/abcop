@@ -168,6 +168,7 @@ fn risen_priors(current: &[Unit], base: &[Unit]) -> HashMap<usize, Option<f64>> 
 
 #[cfg(test)]
 mod tests {
+    use crate::checks::Checks;
     use super::*;
     use crate::abc::Limits;
     use crate::modulesize;
@@ -203,22 +204,24 @@ mod tests {
     }
 
     fn scan(dir: &Path, increased: bool) -> FileResult {
-        scan_only(dir, increased, None)
+        scan_checks(dir, increased, Checks::default())
     }
 
-    fn scan_only(dir: &Path, increased: bool, only: Option<&str>) -> FileResult {
-        scan_with(dir, increased, only, false)
+    fn scan_checks(dir: &Path, increased: bool, checks: Checks) -> FileResult {
+        analyze(&dir.join("a.rb"), checks, increased, None)
     }
 
-    fn scan_with(dir: &Path, increased: bool, only: Option<&str>, used_once: bool) -> FileResult {
-        super::super::analyze_one(
-            &dir.join("a.rb"),
-            only,
-            used_once,
-            limits(increased),
-            None,
-            None,
-        )
+    fn analyze(
+        path: &Path,
+        checks: Checks,
+        increased: bool,
+        cache: Option<&crate::cache::Cache>,
+    ) -> FileResult {
+        super::super::analyze_one(path, checks, limits(increased), None, cache)
+    }
+
+    fn cached(path: &Path, cache: &crate::cache::Cache) -> FileResult {
+        analyze(path, Checks::default(), true, Some(cache))
     }
 
     /// Units from a used-once-only walk, before the edit filter takes them.
@@ -229,8 +232,7 @@ mod tests {
             &mut r,
             path,
             src.as_bytes(),
-            Some("used-once"),
-            false,
+            Checks::only("used-once"),
             limits(true),
         ));
         assert!(r.abc.is_empty());
@@ -361,7 +363,7 @@ mod tests {
                 method("legacy", "a", 20)
             ),
         );
-        let hit = scan_with(&dir, true, None, true);
+        let hit = scan_checks(&dir, true, Checks::with_used_once());
         assert!(hit.abc.is_empty());
         assert!(hit.used_once.iter().any(|o| o.name == "tmp"));
         cleanup(&dir);
@@ -382,9 +384,9 @@ mod tests {
         assert!(hit.never_used.iter().any(|o| o.name == "m"));
         let absolute = scan(&dir, false);
         assert!(absolute.never_used.iter().any(|o| o.name == "stale"));
-        let used = scan_with(&dir, false, None, true);
+        let used = scan_checks(&dir, false, Checks::with_used_once());
         assert!(used.used_once.iter().any(|o| o.name == "tmp"));
-        let used_increased = scan_with(&dir, true, None, true);
+        let used_increased = scan_checks(&dir, true, Checks::with_used_once());
         assert!(used_increased.used_once.iter().all(|o| o.name != "tmp"));
         cleanup(&dir);
     }
@@ -415,14 +417,7 @@ mod tests {
             &dir,
             "def legacy\n  tmp = 1\n  tmp\nend\ndef other\n  n = 1\n  k = 2\n  k\nend\n",
         );
-        let hit = super::super::analyze_one(
-            &dir.join("a.rb"),
-            Some("used-once"),
-            false,
-            limits(true),
-            None,
-            None,
-        );
+        let hit = analyze(&dir.join("a.rb"), Checks::only("used-once"), true, None);
         assert!(hit.used_once.iter().all(|o| o.name != "tmp"));
         assert!(hit.used_once.iter().any(|o| o.name == "k"));
         cleanup(&dir);
@@ -444,7 +439,7 @@ mod tests {
         let dir = repo_with_legacy("abc_untracked");
         let added = dir.join("b.rb");
         std::fs::write(&added, method("added", "c", 20)).unwrap();
-        let hit = super::super::analyze_one(&added, Some("abc"), false, limits(true), None, None);
+        let hit = analyze(&added, Checks::only("abc"), true, None);
         assert_eq!(hit.abc.len(), 1);
         assert_eq!(hit.abc[0].name, "added");
         cleanup(&dir);
@@ -476,8 +471,8 @@ mod tests {
         write(&dir, &method("legacy", "a", 21));
         let cache = crate::cache::Cache::open_at(&dir.join(".abcop-cache")).unwrap();
         let path = dir.join("a.rb");
-        super::super::analyze_one(&path, None, false, limits(true), None, Some(&cache));
-        let hit = super::super::analyze_one(&path, None, false, limits(true), None, Some(&cache));
+        cached(&path, &cache);
+        let hit = cached(&path, &cache);
         assert_eq!(hit.abc.len(), 1);
         assert!(hit.abc[0].prior.is_some());
         cleanup(&dir);
@@ -540,7 +535,7 @@ mod tests {
         let dir = repo_with_legacy("mod_new");
         let added = dir.join("b.rb");
         std::fs::write(&added, method("added", "c", 121)).unwrap();
-        let module = super::super::analyze_one(&added, None, false, limits(true), None, None)
+        let module = analyze(&added, Checks::default(), true, None)
             .module_abc
             .expect("new module");
         assert!(module.prior.is_none());
@@ -554,8 +549,8 @@ mod tests {
         write(&dir, &method("legacy", "a", 122));
         let cache = crate::cache::Cache::open_at(&dir.join(".abcop-cache")).unwrap();
         let path = dir.join("a.rb");
-        super::super::analyze_one(&path, None, false, limits(true), None, Some(&cache));
-        let hit = super::super::analyze_one(&path, None, false, limits(true), None, Some(&cache));
+        cached(&path, &cache);
+        let hit = cached(&path, &cache);
         assert_eq!(hit.module_abc.and_then(|m| m.prior), Some(121.0));
         cleanup(&dir);
     }

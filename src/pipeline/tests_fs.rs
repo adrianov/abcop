@@ -4,6 +4,7 @@
 use super::analyze_one;
 use super::analyze_src;
 use crate::abc::Limits;
+use crate::checks::Checks;
 use crate::git_changes::{Changeset, Lines};
 use crate::modulesize;
 use crate::output::FileResult;
@@ -70,8 +71,8 @@ fn warm_narrowed(
     cache_dir: &std::path::Path,
 ) -> FileResult {
     let cache = crate::cache::Cache::open_at(cache_dir).expect("cache");
-    let _ = analyze_one(file, None, false, test_limits(), Some(cs), Some(&cache));
-    analyze_one(file, None, false, test_limits(), Some(cs), Some(&cache))
+    let _ = analyze_one(file, Checks::default(), test_limits(), Some(cs), Some(&cache));
+    analyze_one(file, Checks::default(), test_limits(), Some(cs), Some(&cache))
 }
 
 fn assert_same_diagnostics(a: &FileResult, b: &FileResult) {
@@ -82,7 +83,7 @@ fn assert_same_diagnostics(a: &FileResult, b: &FileResult) {
 
 /// Fresh analysis path for the fixture: a 3-line diff must not flag size.
 fn assert_fresh_unflagged(file: &std::path::Path, cs: &Changeset) -> FileResult {
-    let r = analyze_one(file, None, false, test_limits(), Some(cs), None);
+    let r = analyze_one(file, Checks::default(), test_limits(), Some(cs), None);
     assert_eq!(r.module_abc, None, "3-line diff must not flag size");
     r
 }
@@ -114,7 +115,7 @@ fn spec_fixture(tag: &str) -> (std::path::PathBuf, std::path::PathBuf, String) {
 fn full_scan_drops_module_abc_on_test_trees() {
     let (dir, file, _) = spec_fixture("full");
     assert_eq!(
-        analyze_one(&file, None, false, test_limits(), None, None).module_abc,
+        analyze_one(&file, Checks::default(), test_limits(), None, None).module_abc,
         None,
         "full scans keep the test-tree exemption"
     );
@@ -127,8 +128,7 @@ fn scoped_scan_drops_module_abc_on_test_trees() {
     assert_eq!(
         analyze_one(
             &file,
-            None,
-            false,
+            Checks::default(),
             test_limits(),
             Some(&scoped_changeset(
                 &dir,
@@ -148,7 +148,7 @@ fn scoped_scan_drops_module_abc_on_test_trees() {
 fn inline_analyze_drops_module_abc_on_test_trees() {
     let (dir, file, src) = spec_fixture("inline");
     assert_eq!(
-        analyze_src(&file, src.as_bytes(), None, false, test_limits()).module_abc,
+        analyze_src(&file, src.as_bytes(), Checks::default(), test_limits()).module_abc,
         None,
         "MCP inline analyze_src must match the test-tree exemption"
     );
@@ -166,7 +166,7 @@ fn explicit_html_is_not_scored_as_ruby() {
         b"<!doctype html><html lang=\"en\"><body><script>const x = 1;</script></body></html>\n",
     )
     .unwrap();
-    let r = analyze_one(&file, None, false, test_limits(), None, None);
+    let r = analyze_one(&file, Checks::default(), test_limits(), None, None);
     assert!(
         r.never_used.iter().any(|o| o.name == "x"),
         "inline script JS must be scored"
@@ -179,16 +179,14 @@ fn inline_unknown_ext_is_skipped_extensionless_still_scores() {
     let html = analyze_src(
         std::path::Path::new("index.html"),
         b"<html lang=\"en\"></html>\n",
-        None,
-        false,
+        Checks::default(),
         test_limits(),
     );
     assert!(html.is_clean(), "html without script stays quiet");
     let probe = analyze_src(
         std::path::Path::new("snippet"),
         b"def foo\n  x = 1\nend\n",
-        None,
-        false,
+        Checks::default(),
         test_limits(),
     );
     assert!(

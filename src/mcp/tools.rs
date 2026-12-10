@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 
 use crate::abc::Limits;
+use crate::checks::Checks;
 use crate::modulesize;
 use crate::output::FileResult;
 use crate::pipeline;
@@ -53,8 +54,7 @@ fn inspect_inline(state: &State, path: Option<&str>, code: &str) -> String {
         &pipeline::analyze_src(
             Path::new(path.unwrap_or("example.rb")),
             code.as_bytes(),
-            None,
-            false,
+            Checks::default(),
             state.limits,
         ),
         state.limits,
@@ -70,7 +70,7 @@ fn inspect_paths(state: &State, targets: Vec<String>) -> Result<String, String> 
             .map(|file| {
                 (
                     file.display().to_string(),
-                    pipeline::analyze_one(file, None, false, state.limits, None, None),
+                    pipeline::analyze_one(file, Checks::default(), state.limits, None, None),
                 )
             })
             .collect::<Vec<_>>(),

@@ -27,11 +27,9 @@ pub(crate) fn analyze(
     r: &mut FileResult,
     path: &std::path::Path,
     src: &[u8],
-    only: Option<&str>,
-    used_once: bool,
+    checks: Checks,
     limits: Limits,
 ) {
-    let checks = Checks::new(only, used_once);
     finish(
         r,
         src,

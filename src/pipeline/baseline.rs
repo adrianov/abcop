@@ -90,8 +90,7 @@ fn inventory(path: &Path, src: &[u8]) -> Baseline {
         &mut r,
         path,
         src,
-        Some("abc"),
-        false,
+        super::Checks::only("abc"),
         Limits {
             method: 0.0,
             module: f64::MAX,

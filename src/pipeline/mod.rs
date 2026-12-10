@@ -39,8 +39,7 @@ fn reparsed<'a>(src_bytes: &'a [u8], lang: Lang) -> Option<crate::model::FileMod
 
 pub(crate) fn analyze_one(
     path: &std::path::Path,
-    only: Option<&str>,
-    used_once: bool,
+    checks: Checks,
     limits: Limits,
     changeset: Option<&git_changes::Changeset>,
     cache: Option<&cache::Cache>,
@@ -56,16 +55,16 @@ pub(crate) fn analyze_one(
     };
     // Cache stores raw per-file results; scope narrowing is per-run and
     // must also apply when the analysis itself comes from the cache.
-    let hit = cache.and_then(|c| cache_hit(c, path, &src_buf, only, used_once, limits));
+    let hit = cache.and_then(|c| cache_hit(c, path, &src_buf, checks, limits));
     if let Some(mut hit) = hit {
         apply_scope(changeset, limits, path, &src_buf, cache, &mut hit);
         return hit;
     }
 
-    if !analyze_src_into(&mut r, path, &src_buf, only, used_once, limits) {
+    if !analyze_src_into(&mut r, path, &src_buf, checks, limits) {
         return r;
     }
-    store_result(cache, path, &src_buf, only, used_once, limits, &r);
+    store_result(cache, path, &src_buf, checks, limits, &r);
     apply_scope(changeset, limits, path, &src_buf, cache, &mut r);
     r
 }
@@ -89,8 +88,7 @@ fn apply_scope(
 pub(crate) fn analyze_src(
     path: &std::path::Path,
     src: &[u8],
-    only: Option<&str>,
-    used_once: bool,
+    checks: Checks,
     limits: Limits,
 ) -> crate::output::FileResult {
     let mut r = blank_with(path);
@@ -100,30 +98,28 @@ pub(crate) fn analyze_src(
     if path.extension().is_some() && !is_code_path(path) {
         return r;
     }
-    let _ = analyze_src_into(&mut r, path, src, only, used_once, limits);
+    let _ = analyze_src_into(&mut r, path, src, checks, limits);
     apply_scope(None, limits, path, src, None, &mut r);
     r
 }
 
 /// Run backends into `r`. False when the tree is unusable (e.g. Ruby reparse).
-/// Every `only` mode records `r.units`; the filter skips a rule's offenses, not the spans.
+/// Every selection records `r.units`; the filter skips a rule's offenses, not the spans.
 fn analyze_src_into(
     r: &mut crate::output::FileResult,
     path: &std::path::Path,
     src: &[u8],
-    only: Option<&str>,
-    used_once: bool,
+    checks: Checks,
     limits: Limits,
 ) -> bool {
     if crate::embed::is_host(path) {
-        crate::embed::analyze(r, path, src, only, used_once, limits);
+        crate::embed::analyze(r, path, src, checks, limits);
         return true;
     }
     let file_lang = lang_for(path);
     let Some(tree) = parse_file_lang(src, file_lang) else {
         return true;
     };
-    let checks = Checks::new(only, used_once);
     if file_lang.is_clike() {
         backends::clike_arm(r, file_lang, src, &tree, &checks, limits);
         true
@@ -144,11 +140,10 @@ fn cache_hit(
     cache: &cache::Cache,
     path: &std::path::Path,
     src: &[u8],
-    only: Option<&str>,
-    used_once: bool,
+    checks: Checks,
     limits: Limits,
 ) -> Option<crate::output::FileResult> {
-    let hit = cache.get(&cache.file_key(path, src, only, used_once, limits))?;
+    let hit = cache.get(&cache.file_key(path, src, checks, limits))?;
     Some(crate::output::FileResult {
         path: path.display().to_string(),
         abc: hit.abc,
@@ -164,14 +159,13 @@ fn store_result(
     cache: Option<&cache::Cache>,
     path: &std::path::Path,
     src: &[u8],
-    only: Option<&str>,
-    used_once: bool,
+    checks: Checks,
     limits: Limits,
     r: &crate::output::FileResult,
 ) {
     if let Some(cache) = cache {
         cache.store(
-            &cache.file_key(path, src, only, used_once, limits),
+            &cache.file_key(path, src, checks, limits),
             &cache::CachedDiags {
                 abc: r.abc.clone(),
                 used_once: r.used_once.clone(),
