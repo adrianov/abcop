@@ -73,10 +73,12 @@ pub(crate) struct Cli {
     /// Maximum module ABC score before reporting
     #[arg(long, default_value_t = modulesize::MAX_ABC)]
     pub(crate) max_module_abc: f64,
-    /// Run only one of the checks (default: AbcSize, ModuleAbcSize, and
-    /// NeverUsed; UsedOnce needs `--only used-once`)
-    #[arg(long, value_parser = ["abc", "used-once", "never-used"])]
+    /// Run only one of the checks (exclusive; drops the others)
+    #[arg(long, value_parser = ["abc", "used-once", "never-used"], conflicts_with = "used_once")]
     pub(crate) only: Option<String>,
+    /// Also run UsedOnce (off by default; keeps AbcSize and NeverUsed)
+    #[arg(long)]
+    pub(crate) used_once: bool,
     /// Scan the last MR explicitly: changes since branching from
     /// master/main plus uncommitted work (the bare default prefers
     /// uncommitted work when the tree is dirty)
@@ -90,7 +92,7 @@ pub(crate) struct Cli {
     /// Scan the whole production tree instead of the scoped run (default
     /// skips for vendored/generated/test trees stay active). Reports every
     /// function over `--max-abc` and every NeverUsed local, not only the
-    /// current edit (UsedOnce still needs `--only used-once`)
+    /// current edit (add `--used-once` for inline candidates)
     #[arg(long, conflicts_with_all = ["mr", "everything"])]
     pub(crate) full: bool,
     /// Scan literally everything below the target: no gitignore, no hidden

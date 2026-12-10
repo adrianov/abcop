@@ -61,6 +61,7 @@ impl Cache {
         path: &Path,
         contents: &[u8],
         only: Option<&str>,
+        used_once: bool,
         limits: crate::abc::Limits,
     ) -> String {
         let path = path.display().to_string();
@@ -71,7 +72,9 @@ impl Cache {
             &RULES_REV.to_le_bytes(),
             &limits.method.to_le_bytes(),
             &limits.module.to_le_bytes(),
-            only.unwrap_or("").as_bytes(),
+            crate::checks::Checks::new(only, used_once)
+                .cache_tag()
+                .as_bytes(),
             path.as_bytes(),
             contents,
         ])

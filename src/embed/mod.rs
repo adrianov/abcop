@@ -28,9 +28,10 @@ pub(crate) fn analyze(
     path: &std::path::Path,
     src: &[u8],
     only: Option<&str>,
+    used_once: bool,
     limits: Limits,
 ) {
-    let checks = Checks::new(only);
+    let checks = Checks::new(only, used_once);
     finish(
         r,
         src,

@@ -1,7 +1,7 @@
 //! MCP server over stdio (`abcop --mcp`).
 //!
 //! Uses the official [`rmcp`] SDK. Tool: `abcop_inspection` (ABC /
-//! NeverUsed; UsedOnce is CLI opt-in). Compact offense JSON for agents (not full LSP diagnostics).
+//! NeverUsed; UsedOnce via CLI `--used-once`). Compact offense JSON for agents (not full LSP diagnostics).
 //! No autocorrect — abcop is a gate, not a rewriter.
 
 mod offense;
@@ -55,7 +55,7 @@ impl AbcopMcp {
 
     #[tool(
         name = "abcop_inspection",
-        description = "Inspect code for ABC complexity and NeverUsed findings. AbcSize reports a function only when its score rose against HEAD; a score that stayed the same or fell stays quiet, even when the function is still over the ceiling. ModuleAbcSize does the same for a whole module: an existing module may stay over the ceiling when its score did not rise, and a new module is held to the ceiling. ModuleAbcSize exempts test trees. Clear either finding by bringing the score back to the HEAD score when that score was already over the ceiling, otherwise back to the ceiling. NeverUsed reports only inside functions whose text changed against HEAD. UsedOnce is off by default (CLI: `--only used-once`). Pass `path` (string or array), `paths`, and/or `source_code` (inline; `path` picks language). Always pass an explicit project path.",
+        description = "Inspect code for ABC complexity and NeverUsed findings. AbcSize reports a function only when its score rose against HEAD; a score that stayed the same or fell stays quiet, even when the function is still over the ceiling. ModuleAbcSize does the same for a whole module: an existing module may stay over the ceiling when its score did not rise, and a new module is held to the ceiling. ModuleAbcSize exempts test trees. Clear either finding by bringing the score back to the HEAD score when that score was already over the ceiling, otherwise back to the ceiling. NeverUsed reports only inside functions whose text changed against HEAD. UsedOnce is off here (CLI opt-in: `--used-once`). Pass `path` (string or array), `paths`, and/or `source_code` (inline; `path` picks language). Always pass an explicit project path.",
         annotations(
             title = "abcop inspection",
             read_only_hint = true,
@@ -96,7 +96,7 @@ impl ServerHandler for AbcopMcp {
                 "abcop complexity gate: abcop_inspection (ABC / NeverUsed; UsedOnce off by default). \
                  AbcSize reports a function only when its score rose against HEAD. \
                  ModuleAbcSize reports a module only when its whole-file score rose against HEAD; a new module is held to the ceiling; test trees are exempt. \
-                 NeverUsed reports only inside edited functions. UsedOnce needs CLI `--only used-once`. \
+                 NeverUsed reports only inside edited functions. UsedOnce needs CLI `--used-once`. \
                  Always pass `path` or `paths` (absolute preferred; `path` may be a string or array)."
                     .to_string(),
             )

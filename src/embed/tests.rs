@@ -13,7 +13,7 @@ fn limits() -> Limits {
 }
 
 fn never_names(path: &str, src: &str) -> Vec<String> {
-    analyze_src(std::path::Path::new(path), src.as_bytes(), None, limits())
+    analyze_src(std::path::Path::new(path), src.as_bytes(), None, false, limits())
         .never_used
         .into_iter()
         .map(|o| o.name)
@@ -24,7 +24,8 @@ fn used_names(path: &str, src: &str) -> Vec<String> {
     analyze_src(
         std::path::Path::new(path),
         src.as_bytes(),
-        Some("used-once"),
+        None,
+        true,
         limits(),
     )
     .used_once
@@ -39,6 +40,7 @@ fn html_script_never_used_and_line_remap() {
         std::path::Path::new("page.html"),
         b"<!doctype html>\n<html><body>\n<script>\nconst unused = 1;\n</script>\n</body></html>\n",
         None,
+        false,
         limits(),
     );
     assert_eq!(
@@ -56,6 +58,7 @@ fn html_without_script_stays_clean() {
         std::path::Path::new("index.html"),
         b"<html lang=\"en\"><body><p>Hi</p></body></html>\n",
         None,
+        false,
         limits(),
     );
     assert!(r.is_clean());
@@ -73,6 +76,7 @@ fn html_skips_json_ld_script() {
             std::path::Path::new("seo.html"),
             src.as_bytes(),
             None,
+            false,
             limits()
         )
         .is_clean()
@@ -122,6 +126,7 @@ fn html_script_abc_remaps_to_host_line() {
         std::path::Path::new("pay.html"),
         src.as_bytes(),
         None,
+        false,
         Limits {
             method: 0.0,
             module: modulesize::MAX_ABC,

@@ -54,6 +54,7 @@ fn inspect_inline(state: &State, path: Option<&str>, code: &str) -> String {
             Path::new(path.unwrap_or("example.rb")),
             code.as_bytes(),
             None,
+            false,
             state.limits,
         ),
         state.limits,
@@ -69,7 +70,7 @@ fn inspect_paths(state: &State, targets: Vec<String>) -> Result<String, String> 
             .map(|file| {
                 (
                     file.display().to_string(),
-                    pipeline::analyze_one(file, None, state.limits, None, None),
+                    pipeline::analyze_one(file, None, false, state.limits, None, None),
                 )
             })
             .collect::<Vec<_>>(),

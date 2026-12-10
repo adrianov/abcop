@@ -17,6 +17,7 @@ use crate::{git_changes, pipeline, scan_scope};
 pub(crate) struct ScanRun<'a> {
     paths: &'a [String],
     only: Option<&'a str>,
+    used_once: bool,
     limits: Limits,
     format: &'a str,
     mr: bool,
@@ -32,6 +33,7 @@ impl<'a> From<&'a super::Cli> for ScanRun<'a> {
         Self {
             paths: &cli.paths,
             only: cli.only.as_deref(),
+            used_once: cli.used_once,
             limits: Limits {
                 method: cli.max_abc,
                 module: cli.max_module_abc,
@@ -159,7 +161,16 @@ impl ScanRun<'_> {
     ) -> Vec<FileResult> {
         files
             .par_iter()
-            .map(|p| pipeline::analyze_one(p, self.only, self.limits, changeset, cache))
+            .map(|p| {
+                pipeline::analyze_one(
+                    p,
+                    self.only,
+                    self.used_once,
+                    self.limits,
+                    changeset,
+                    cache,
+                )
+            })
             .collect()
     }
 
@@ -170,6 +181,7 @@ impl ScanRun<'_> {
             on_file(&pipeline::analyze_one(
                 p,
                 self.only,
+                self.used_once,
                 self.limits,
                 prepared.changeset.as_ref(),
                 prepared.cache.as_ref(),

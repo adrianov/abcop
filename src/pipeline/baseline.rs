@@ -91,6 +91,7 @@ fn inventory(path: &Path, src: &[u8]) -> Baseline {
         path,
         src,
         Some("abc"),
+        false,
         Limits {
             method: 0.0,
             module: f64::MAX,
