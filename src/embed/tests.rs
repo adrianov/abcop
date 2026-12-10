@@ -21,11 +21,16 @@ fn never_names(path: &str, src: &str) -> Vec<String> {
 }
 
 fn used_names(path: &str, src: &str) -> Vec<String> {
-    analyze_src(std::path::Path::new(path), src.as_bytes(), None, limits())
-        .used_once
-        .into_iter()
-        .map(|o| o.name)
-        .collect()
+    analyze_src(
+        std::path::Path::new(path),
+        src.as_bytes(),
+        Some("used-once"),
+        limits(),
+    )
+    .used_once
+    .into_iter()
+    .map(|o| o.name)
+    .collect()
 }
 
 #[test]

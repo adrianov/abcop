@@ -1,7 +1,7 @@
 //! Edit filter against HEAD.
 //!
 //! AbcSize is reported only when the working-tree score is strictly
-//! higher than the same function in HEAD. UsedOnce and NeverUsed are
+//! higher than the same function in HEAD. NeverUsed (and opt-in UsedOnce) are
 //! reported only inside a function whose text changed. Same names pair
 //! in source order, so an earlier copy cannot consume a later copy's
 //! baseline. A name missing from HEAD counts as new. No HEAD blob
@@ -203,7 +203,11 @@ mod tests {
     }
 
     fn scan(dir: &Path, increased: bool) -> FileResult {
-        super::super::analyze_one(&dir.join("a.rb"), None, limits(increased), None, None)
+        scan_only(dir, increased, None)
+    }
+
+    fn scan_only(dir: &Path, increased: bool, only: Option<&str>) -> FileResult {
+        super::super::analyze_one(&dir.join("a.rb"), only, limits(increased), None, None)
     }
 
     /// Units from a used-once-only walk, before the edit filter takes them.
@@ -320,6 +324,22 @@ mod tests {
     }
 
     #[test]
+    fn used_once_stays_quiet_by_default() {
+        let dir = repo_with_legacy("abc_used_off");
+        write(
+            &dir,
+            &format!(
+                "{}def extra\n  tmp = 1\n  tmp\nend\n",
+                method("legacy", "a", 20)
+            ),
+        );
+        let hit = scan(&dir, true);
+        assert!(hit.abc.is_empty());
+        assert!(hit.used_once.is_empty());
+        cleanup(&dir);
+    }
+
+    #[test]
     fn used_once_still_reports_when_abc_does_not_rise() {
         let dir = repo_with_legacy("abc_used");
         write(
@@ -329,7 +349,7 @@ mod tests {
                 method("legacy", "a", 20)
             ),
         );
-        let hit = scan(&dir, true);
+        let hit = scan_only(&dir, true, Some("used-once"));
         assert!(hit.abc.is_empty());
         assert!(hit.used_once.iter().any(|o| o.name == "tmp"));
         cleanup(&dir);
@@ -347,11 +367,13 @@ mod tests {
         );
         let hit = scan(&dir, true);
         assert!(hit.never_used.iter().all(|o| o.name != "stale"));
-        assert!(hit.used_once.iter().all(|o| o.name != "tmp"));
         assert!(hit.never_used.iter().any(|o| o.name == "m"));
         let absolute = scan(&dir, false);
         assert!(absolute.never_used.iter().any(|o| o.name == "stale"));
-        assert!(absolute.used_once.iter().any(|o| o.name == "tmp"));
+        let used = scan_only(&dir, false, Some("used-once"));
+        assert!(used.used_once.iter().any(|o| o.name == "tmp"));
+        let used_increased = scan_only(&dir, true, Some("used-once"));
+        assert!(used_increased.used_once.iter().all(|o| o.name != "tmp"));
         cleanup(&dir);
     }
 
