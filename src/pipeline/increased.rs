@@ -3,8 +3,9 @@
 //! AbcSize is reported only when the working-tree score is strictly
 //! higher than the same function in HEAD. NeverUsed (and opt-in UsedOnce) are
 //! reported only inside a function whose text changed. Same names pair
-//! in source order, so an earlier copy cannot consume a later copy's
-//! baseline. A name missing from HEAD counts as new. No HEAD blob
+//! with the HEAD copy whose body is most similar, so an insert, delete,
+//! or reorder cannot shift a later copy onto the wrong baseline. A name
+//! missing from HEAD counts as new. No HEAD blob
 //! (untracked file, or not a git checkout) keeps the absolute hits.
 //! Identical bytes clear all four rules. ModuleAbcSize is reported only
 //! when the whole-module score is strictly higher than the same file in
@@ -14,10 +15,11 @@
 //! analysis (and cached with it). The HEAD inventory is cached by blob
 //! id, so a later scan does not parse either side again.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::path::Path;
 
 use super::baseline::{Head, head_baseline, load_head};
+use super::pair::{pair_base, span_changed};
 use crate::abc::Unit;
 use crate::output::FileResult;
 
@@ -45,8 +47,9 @@ pub(super) fn apply(
     };
     let base = head_baseline(cache, path, oid, &bytes);
     let current = std::mem::take(&mut r.units);
-    keep_risen(&current, &base.units, r);
-    keep_edited_locals(src, &bytes, &current, &base.units, r);
+    let paired = pair_base(src, &bytes, &current, &base.units);
+    keep_risen(&current, &paired, r);
+    keep_edited_locals(src, &bytes, &current, &paired, r);
     keep_module(&mut r.module_abc, base.module_score);
 }
 
@@ -61,11 +64,11 @@ fn keep_module(module_abc: &mut Option<crate::modulesize::ModuleAbc>, head_score
     }
 }
 
-fn keep_risen(current: &[Unit], base: &[Unit], r: &mut FileResult) {
+fn keep_risen(current: &[Unit], paired: &[Option<&Unit>], r: &mut FileResult) {
     if r.abc.is_empty() {
         return;
     }
-    let priors = risen_priors(current, base);
+    let priors = risen_priors(current, paired);
     r.abc.retain(|o| priors.contains_key(&o.line));
     for o in &mut r.abc {
         o.prior = priors[&o.line];
@@ -78,13 +81,13 @@ fn keep_edited_locals(
     src: &[u8],
     head: &[u8],
     current: &[Unit],
-    base: &[Unit],
+    paired: &[Option<&Unit>],
     r: &mut FileResult,
 ) {
     if r.used_once.is_empty() && r.never_used.is_empty() {
         return;
     }
-    let edited = edited_spans(src, head, current, base);
+    let edited = edited_spans(src, head, current, paired);
     r.used_once.retain(|o| local_kept(o.line, current, &edited));
     r.never_used
         .retain(|o| local_kept(o.line, current, &edited));
@@ -97,68 +100,30 @@ fn local_kept(line: usize, units: &[Unit], edited: &[(usize, usize)]) -> bool {
             .any(|&(start, end)| line >= start && line <= end)
 }
 
-fn edited_spans(src: &[u8], head: &[u8], current: &[Unit], base: &[Unit]) -> Vec<(usize, usize)> {
-    let mut prior = span_queue(base);
-    let mut spans = Vec::new();
-    for o in current {
-        if span_changed(
-            src,
-            head,
-            o,
-            prior.get_mut(o.name.as_str()).and_then(|q| q.pop_front()),
-        ) {
-            spans.push((o.line, o.end_line));
-        }
-    }
-    spans
-}
-
-fn span_changed(src: &[u8], head: &[u8], unit: &Unit, old: Option<&Unit>) -> bool {
-    let Some(old) = old else {
-        return true;
-    };
-    if unit.end_byte > unit.start_byte && old.end_byte > old.start_byte {
-        return src.get(unit.start_byte..unit.end_byte) != head.get(old.start_byte..old.end_byte);
-    }
-    line_text(src, unit.line, unit.end_line) != line_text(head, old.line, old.end_line)
-}
-
-fn span_queue(units: &[Unit]) -> HashMap<&str, VecDeque<&Unit>> {
-    let mut prior: HashMap<&str, VecDeque<&Unit>> = HashMap::new();
-    for o in units {
-        prior.entry(o.name.as_str()).or_default().push_back(o);
-    }
-    prior
-}
-
-/// Line text for a span that is not a byte slice of the host (a
-/// reconstructed template block). The common path compares byte slices.
-fn line_text(src: &[u8], start: usize, end: usize) -> String {
-    if start == 0 || end < start {
-        return String::new();
-    }
-    String::from_utf8_lossy(src)
-        .lines()
-        .skip(start - 1)
-        .take(end - start + 1)
-        .collect::<Vec<_>>()
-        .join("\n")
+fn edited_spans(
+    src: &[u8],
+    head: &[u8],
+    current: &[Unit],
+    paired: &[Option<&Unit>],
+) -> Vec<(usize, usize)> {
+    current
+        .iter()
+        .zip(paired)
+        .filter(|(unit, old)| span_changed(src, head, unit, **old))
+        .map(|(unit, _)| (unit.line, unit.end_line))
+        .collect()
 }
 
 /// Start line → HEAD score. `None` means the function is new.
-fn risen_priors(current: &[Unit], base: &[Unit]) -> HashMap<usize, Option<f64>> {
-    let mut prior: HashMap<&str, VecDeque<f64>> = HashMap::new();
-    for o in base {
-        prior.entry(o.name.as_str()).or_default().push_back(o.score);
-    }
+fn risen_priors(current: &[Unit], paired: &[Option<&Unit>]) -> HashMap<usize, Option<f64>> {
     let mut risen = HashMap::new();
-    for o in current {
-        match prior.get_mut(o.name.as_str()).and_then(|q| q.pop_front()) {
-            Some(score) if o.score > score => {
-                risen.insert(o.line, Some(score));
+    for (unit, old) in current.iter().zip(paired) {
+        match old {
+            Some(prev) if unit.score > prev.score => {
+                risen.insert(unit.line, Some(prev.score));
             }
             None => {
-                risen.insert(o.line, None);
+                risen.insert(unit.line, None);
             }
             Some(_) => {}
         }
@@ -168,23 +133,11 @@ fn risen_priors(current: &[Unit], base: &[Unit]) -> HashMap<usize, Option<f64>> 
 
 #[cfg(test)]
 mod tests {
-    use crate::checks::{Check, Checks};
     use super::*;
     use crate::abc::Limits;
+    use crate::checks::{Check, Checks};
     use crate::modulesize;
     use crate::output::FileResult;
-    use std::collections::HashSet;
-
-    fn at(name: &str, line: usize, score: f64) -> Unit {
-        Unit {
-            name: name.into(),
-            line,
-            end_line: line,
-            start_byte: 0,
-            end_byte: 0,
-            score,
-        }
-    }
 
     fn limits(increased: bool) -> Limits {
         Limits {
@@ -197,6 +150,20 @@ mod tests {
     fn method(name: &str, prefix: &str, n: usize) -> String {
         let body: String = (1..=n).map(|i| format!("  {prefix}{i} = {i}\n")).collect();
         format!("def {name}\n{body}end\n")
+    }
+
+    fn dense_it(title: &str, n: usize) -> String {
+        let body: String = (1..=n).map(|i| format!("    a{i} = {i}\n")).collect();
+        format!("  it '{title}' do\n{body}  end\n")
+    }
+
+    fn wrapped_it(title: &str, n: usize) -> String {
+        let body: String = (1..=n).map(|i| format!("    a{i} = {i}\n")).collect();
+        format!("  it '{title}',\n     :flag do\n{body}  end\n")
+    }
+
+    fn spec(examples: &str) -> String {
+        format!("RSpec.describe 'x' do\n{examples}end\n")
     }
 
     fn write(dir: &Path, body: &str) {
@@ -257,27 +224,176 @@ mod tests {
 
     #[test]
     fn same_name_consumes_baseline_in_order() {
-        let base = vec![at("foo", 1, 10.0), at("foo", 30, 40.0), at("bar", 50, 20.0)];
-        let current = vec![
-            at("foo", 1, 12.0),
-            at("foo", 30, 40.0),
-            at("bar", 60, 20.0),
-            at("baz", 70, 18.0),
-        ];
-        let risen = risen_priors(&current, &base);
-        assert_eq!(
-            risen.keys().copied().collect::<HashSet<_>>(),
-            HashSet::from([1, 70])
+        let dir = crate::test_repo::temp_dir("abc_order");
+        crate::test_repo::seed_repo_with_base_commit(&dir);
+        write(
+            &dir,
+            &format!(
+                "{}{}{}",
+                method("foo", "a", 1),
+                method("foo", "b", 20),
+                method("bar", "c", 20)
+            ),
         );
-        assert_eq!(risen[&1], Some(10.0));
-        assert_eq!(risen[&70], None);
+        crate::test_repo::commit_all(&dir, "base");
+        write(
+            &dir,
+            &format!(
+                "{}{}{}{}",
+                method("foo", "a", 3),
+                method("foo", "b", 20),
+                method("bar", "c", 20),
+                method("baz", "d", 20)
+            ),
+        );
+        let hit = scan(&dir, true);
+        let names: Vec<_> = hit.abc.iter().map(|o| o.name.as_str()).collect();
+        assert_eq!(names, vec!["baz"]);
+        cleanup(&dir);
     }
 
     #[test]
     fn under_ceiling_sibling_does_not_steal_a_later_slot() {
-        let base = vec![at("foo", 1, 10.0), at("foo", 40, 30.0)];
-        let current = vec![at("foo", 1, 12.0), at("foo", 40, 30.0)];
-        assert!(!risen_priors(&current, &base).contains_key(&40));
+        let dir = crate::test_repo::temp_dir("abc_slot");
+        crate::test_repo::seed_repo_with_base_commit(&dir);
+        write(
+            &dir,
+            &format!("{}{}", method("foo", "a", 1), method("foo", "b", 20)),
+        );
+        crate::test_repo::commit_all(&dir, "base");
+        write(
+            &dir,
+            &format!("{}{}", method("foo", "a", 3), method("foo", "b", 20)),
+        );
+        assert!(scan(&dir, true).abc.is_empty());
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn inserted_example_does_not_shift_later_baselines() {
+        let first = dense_it("first", 20);
+        let second = dense_it("second", 25);
+        let dir = commit_ruby("abc_insert_it", &spec(&format!("{first}{second}")));
+        write(
+            &dir,
+            &spec(&format!("{first}{}{second}", dense_it("new", 22))),
+        );
+        let hit = scan(&dir, true);
+        assert_eq!(hit.abc.len(), 1, "only the new example is a rise");
+        assert!(hit.abc[0].prior.is_none());
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn edited_example_still_rises_after_an_insert() {
+        let first = dense_it("first", 20);
+        let second = dense_it("second", 25);
+        let dir = commit_ruby("abc_insert_edit", &spec(&format!("{first}{second}")));
+        write(
+            &dir,
+            &spec(&format!(
+                "{first}{}{}",
+                dense_it("new", 22),
+                dense_it("second", 26)
+            )),
+        );
+        let hit = scan(&dir, true);
+        assert_eq!(hit.abc.len(), 2);
+        assert!(hit.abc.iter().any(|o| o.prior.is_none()));
+        assert!(hit.abc.iter().any(|o| o.prior.is_some()));
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn replaced_example_is_new_not_paired_with_the_deleted_one() {
+        let first = dense_it("first", 20);
+        let second = dense_it("second", 20);
+        let dir = commit_ruby("abc_replace_it", &spec(&format!("{first}{second}")));
+        write(&dir, &spec(&format!("{first}{}", dense_it("new", 25))));
+        let hit = scan(&dir, true);
+        assert_eq!(hit.abc.len(), 1);
+        assert!(hit.abc[0].prior.is_none());
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn replaced_wrapped_example_is_new() {
+        let first = wrapped_it("first", 20);
+        let second = wrapped_it("second", 20);
+        let dir = commit_ruby("abc_replace_wrap", &spec(&format!("{first}{second}")));
+        write(&dir, &spec(&format!("{first}{}", wrapped_it("new", 25))));
+        let hit = scan(&dir, true);
+        assert_eq!(hit.abc.len(), 1);
+        assert!(hit.abc[0].prior.is_none());
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn rewritten_unique_method_still_uses_the_head_baseline() {
+        let dir = repo_with_legacy("abc_rewrite");
+        write(&dir, &method("legacy", "b", 21));
+        let hit = scan(&dir, true);
+        assert_eq!(hit.abc.len(), 1);
+        assert!(hit.abc[0].prior.is_some());
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn deleted_example_does_not_shift_later_baselines() {
+        let first = dense_it("first", 20);
+        let second = dense_it("second", 25);
+        let dir = commit_ruby("abc_delete_it", &spec(&format!("{first}{second}")));
+        write(&dir, &spec(&second));
+        assert!(scan(&dir, true).abc.is_empty());
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn reordered_examples_keep_their_own_baselines() {
+        let first = dense_it("first", 20);
+        let second = dense_it("second", 25);
+        let dir = commit_ruby("abc_reorder_it", &spec(&format!("{first}{second}")));
+        write(&dir, &spec(&format!("{second}{first}")));
+        assert!(scan(&dir, true).abc.is_empty());
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn inserted_copy_does_not_shift_later_method_baseline() {
+        let dir = crate::test_repo::temp_dir("abc_insert_foo");
+        crate::test_repo::seed_repo_with_base_commit(&dir);
+        write(
+            &dir,
+            &format!("{}{}", method("foo", "a", 1), method("foo", "b", 20)),
+        );
+        crate::test_repo::commit_all(&dir, "two foos");
+        write(
+            &dir,
+            &format!(
+                "{}{}{}",
+                method("foo", "a", 1),
+                method("foo", "c", 22),
+                method("foo", "b", 20)
+            ),
+        );
+        let hit = scan(&dir, true);
+        assert_eq!(hit.abc.len(), 1);
+        assert!(hit.abc[0].prior.is_none());
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn inserted_example_leaves_untouched_locals_quiet() {
+        let first = "  it 'first' do\n    stale = 1\n  end\n";
+        let second = "  it 'second' do\n    kept = 1\n  end\n";
+        let added = "  it 'new' do\n    fresh = 1\n  end\n";
+        let dir = commit_ruby("abc_insert_locals", &spec(&format!("{first}{second}")));
+        write(&dir, &spec(&format!("{first}{added}{second}")));
+        let hit = scan(&dir, true);
+        assert!(hit.never_used.iter().any(|o| o.name == "fresh"));
+        assert!(hit.never_used.iter().all(|o| o.name != "stale"));
+        assert!(hit.never_used.iter().all(|o| o.name != "kept"));
+        cleanup(&dir);
     }
 
     #[test]
@@ -489,7 +605,10 @@ mod tests {
     #[test]
     fn module_edit_that_keeps_the_score_stays_quiet() {
         let dir = commit_ruby("mod_same", &method("legacy", "a", 121));
-        write(&dir, &method("legacy", "a", 121).replace("a1 = 1", "a1 = 2"));
+        write(
+            &dir,
+            &method("legacy", "a", 121).replace("a1 = 1", "a1 = 2"),
+        );
         assert!(scan(&dir, true).module_abc.is_none());
         cleanup(&dir);
     }

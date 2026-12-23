@@ -1,6 +1,7 @@
 //! Per-file analysis pipeline: scope resolution feeding the backend
 //! dispatch (`backends`), cache round-trip, changeset narrowing
-//! (`narrow`), and the HEAD edit filter (`increased`).
+//! (`narrow`), HEAD unit pairing (`pair`), and the HEAD edit filter
+//! (`increased`).
 
 use crate::abc::Limits;
 use crate::cache;
@@ -12,6 +13,7 @@ mod baseline;
 mod increased;
 mod narrow;
 mod non_clike;
+mod pair;
 
 #[cfg(test)]
 mod tests;
