@@ -1,4 +1,4 @@
-.TH ABCOP 1 "2026-12-08" "abcop 0.25.0" "User Commands"
+.TH ABCOP 1 "2026-12-23" "abcop 0.26.0" "User Commands"
 .SH NAME
 abcop \- must\-have ABC complexity gate for AI development. Ruby, Rust, Python, Go, JS/TS, C/C++, PHP, Java, C#, Swift, Zig, Dart, Solidity, Haskell, ObjC
 .SH SYNOPSIS
@@ -89,8 +89,11 @@ exception handlers). The score is sqrt(A^2 + B^2 + C^2), rounded to two
 decimals. Units scoring strictly above
 .I max
 are candidates. A normal scan reports one only when its working\-tree
-score is strictly higher than the same function in HEAD (matched by name,
-in source order). A score that stayed the same or fell stays quiet,
+score is strictly higher than the same function in HEAD (matched by name;
+copies pair with the most similar HEAD body, so an insert, delete, or
+reorder does not move a later copy onto the wrong baseline; a repeated
+name whose body no longer resembles any HEAD copy counts as new). A score
+that stayed the same or fell stays quiet,
 including a legacy function that was already over the ceiling. The message
 asks to return to the previous score when that score was already over the
 ceiling, and to the ceiling otherwise. A function

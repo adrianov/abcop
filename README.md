@@ -28,19 +28,19 @@ macOS (`.tar.gz` from [GitHub Releases](https://github.com/adrianov/abcop/releas
 
 ```sh
 # Apple Silicon — use the *-x86_64-apple-darwin.tar.gz asset on Intel Macs
-curl -LO https://github.com/adrianov/abcop/releases/download/v0.25.0/abcop-0.25.0-aarch64-apple-darwin.tar.gz
-tar -xzf abcop-0.25.0-aarch64-apple-darwin.tar.gz
-sudo cp abcop-0.25.0-aarch64-apple-darwin/abcop /usr/local/bin/
+curl -LO https://github.com/adrianov/abcop/releases/download/v0.26.0/abcop-0.26.0-aarch64-apple-darwin.tar.gz
+tar -xzf abcop-0.26.0-aarch64-apple-darwin.tar.gz
+sudo cp abcop-0.26.0-aarch64-apple-darwin/abcop /usr/local/bin/
 sudo mkdir -p /usr/local/share/man/man1
-sudo cp abcop-0.25.0-aarch64-apple-darwin/abcop.1 /usr/local/share/man/man1/
+sudo cp abcop-0.26.0-aarch64-apple-darwin/abcop.1 /usr/local/share/man/man1/
 ```
 
 Ubuntu / Debian (`.deb` from [GitHub Releases](https://github.com/adrianov/abcop/releases); amd64, Ubuntu 22.04+ / Debian bookworm+):
 
 ```sh
-# example for v0.25.0 — use the asset name from the release page
-curl -LO https://github.com/adrianov/abcop/releases/download/v0.25.0/abcop_0.25.0-1_amd64.deb
-sudo dpkg -i abcop_0.25.0-1_amd64.deb
+# example for v0.26.0 — use the asset name from the release page
+curl -LO https://github.com/adrianov/abcop/releases/download/v0.26.0/abcop_0.26.0-1_amd64.deb
+sudo dpkg -i abcop_0.26.0-1_amd64.deb
 man abcop
 ```
 
@@ -199,10 +199,13 @@ Every scan except `--full` and `--everything` compares the working tree
 to `HEAD`:
 
 - **AbcSize** reports a method over `--max-abc` only when its score is
-  strictly higher than the same method in `HEAD` (same name, source
-  order). A score that stayed the same or fell stays quiet, including a
-  legacy method that was already over the ceiling. A method that exists
-  only in the working tree counts as an increase. The message asks to
+  strictly higher than the same method in `HEAD` (same name; copies pair
+  with the most similar HEAD body, so an insert, delete, or reorder does
+  not move a later copy onto the wrong baseline; a repeated name whose
+  body no longer resembles any HEAD copy counts as new). A score that
+  stayed the same or fell stays quiet, including a legacy method that
+  was already over the ceiling. A method that exists only in the working
+  tree counts as an increase. The message asks to
   return to the previous score when that score was already over the
   ceiling (`rose from 20 to 21 -- back to 20 or below`). When `HEAD` was
   under the ceiling, the target is the ceiling (`rose from 16.28 to 21.28
